@@ -402,9 +402,12 @@
   // 이 기기 보관함에 있는데 추세에 없는 비행을 채운다(지운 것은 빼고) → 채운 수
   async function mtTrendFill(sums) {
     await mtTrendInit();
-    const have = new Set(mtTrendAll().map(s => s.id)), miss = (sums || []).filter(s => s && s.id && !have.has(s.id) && !_mtT.gone.has(s.id));
-    if (miss.length) mtTrendPutAll(miss);
-    return miss.length;
+    const T = new Map(mtTrendAll().map(s => [s.id, s])), ok = s => s && s.id && !_mtT.gone.has(s.id);
+    const miss = (sums || []).filter(s => ok(s) && !T.has(s.id));
+    // 추세에는 있는데 진동 요약이 빠진 비행(예전 localStorage 가 차면 진동 요약부터 지웠다) — 보관함 요약의 진동을 되붙인다(📊 진동 추세)
+    const vib = (sums || []).filter(s => ok(s) && s.vib && T.has(s.id) && !T.get(s.id).vib).map(s => ({ ...T.get(s.id), vib: s.vib }));
+    if (miss.length || vib.length) mtTrendPutAll(miss.concat(vib));
+    return miss.length + vib.length;
   }
   function mtTrendDel(id) {
     _mtT.list = mtTrendAll().filter(s => s.id !== id); _mtT.gone.add(id);
