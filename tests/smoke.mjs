@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FAKE = fs.readFileSync(path.join(ROOT, 'tests/hums-fake.js'), 'utf8');
+const FAKE = fs.readFileSync(path.join(ROOT, 'tests/hums-fake.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'tests/vib-fake.js'), 'utf8');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.gpx': 'application/gpx+xml' };
 const server = http.createServer((q, r) => {
   const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname));
@@ -188,6 +188,17 @@ try {
       for (const t of ['ex', 'tr']) { _mt.tab = t; _mtRender(); const e = document.querySelector('#mt-body .mt-fday'); got[t] = e ? e.textContent : ''; }
       return got; }, id);
     ok(d.ex.includes('2026-10-05') && !d.tr, `고른 비행의 날짜 — 한계 · 초과 탭 '${d.ex.trim()}' · 엔진 추세 탭에는 없음`);
+    // 📊 진동 추세 — 쌓인 진동 요약으로 센서 24개 · 오르는 센서(TRDS 3)를 고른다 · 항목을 누르면 굵게
+    await p.addScriptTag({ content: FAKE });
+    const v = await p.evaluate(async () => {
+      mtTrendPutAll(vibFakeSums({ ...mtTrendAll()[0], tail: mtTl() }));
+      _mt.tab = 'vt'; _mtRender(); await new Promise(r => requestAnimationFrame(r));
+      const tiles = document.querySelectorAll('#mt-body .vt-s').length, hot = [...document.querySelectorAll('#mt-body .vt-s.cau, #mt-body .vt-s.exc')].map(e => e.querySelector('b').textContent);
+      const day = !!document.querySelector('#mt-body .mt-fday'), cv = document.getElementById('vt-chart');
+      document.querySelector('#mt-body #vt-sens tr[data-mt^="vt:i:"]').click();
+      return { tiles, hot, day, chart: !!cv && cv.width > 0, sel: !!document.querySelector('#mt-body tr.vt-on') };
+    });
+    ok(v.tiles === 24 && v.hot.join() === '12 TRDS 3' && !v.day && v.chart && v.sel, `📊 진동 추세 — 센서 24개 · 오르는 센서 ${v.hot.join()} · 그림 · 항목 고르기 ${JSON.stringify(v)}`);
     ok(!p.errs.length, `페이지 오류 없음 ${p.errs.join(' | ')}`);
     await p.close();
   }

@@ -84,12 +84,12 @@
 @media (max-width: 640px) { #mt-wrap .mt-body { padding: 8px; } #mt-wrap .mt-grid { grid-template-columns: 1fr; } #mt-wrap select { max-width: 100%; flex: 1 1 100%; } }
 `);
 
-  const MT_TABS = [['ar', '📅 기록 조회'], ['ov', '📋 개요'], ['hr', '⏱ 비행시간 관리'], ['ts', '📈 시계열'], ['ex', '⚠ 한계 · 초과'], ['q', '🎯 비행 품질'], ['tn', '🛟 훈련 · 해상'], ['ev', '🎓 평가 · 조종사'], ['fu', '⛽ 연료'], ['vb', '🌀 진동'], ['ep', '🔥 엔진 성능'], ['tr', '📉 엔진 추세'], ['hs', '🩺 HUMS 상태'], ['rp', '🗂 보고 · 자료'], ['cf', '⚙ 기준']];
+  const MT_TABS = [['ar', '📅 기록 조회'], ['ov', '📋 개요'], ['hr', '⏱ 비행시간 관리'], ['ts', '📈 시계열'], ['ex', '⚠ 한계 · 초과'], ['q', '🎯 비행 품질'], ['tn', '🛟 훈련 · 해상'], ['ev', '🎓 평가 · 조종사'], ['fu', '⛽ 연료'], ['vb', '🌀 진동'], ['ep', '🔥 엔진 성능'], ['tr', '📉 엔진 추세'], ['vt', '📊 진동 추세'], ['hs', '🩺 HUMS 상태'], ['rp', '🗂 보고 · 자료'], ['cf', '⚙ 기준']];
   const MT_AC = { aw189: 'KUH-1CG 흰수리 HUMS(MFLIT)' };   // HUMS 형식을 읽는 기종(다른 기종은 준비 중)
   const MT_SRC = { FLM: '교범 FLM', PIP: 'PIP', FADEC: 'FADEC', SIM: '시뮬레이터 값', BAND: 'NR 띠', MY: '기본값' };
   const MT_C1 = '#4fc3f7', MT_C2 = '#ffb000';   // 1번 · 2번 엔진 색
   const MT_FLIGHTS_MAX = 12;
-  const MT_NOF = new Set(['ar', 'tr', 'cf', 'ev', 'rp']);   // 비행을 열지 않아도 보이는 탭(기록 조회 · 엔진 추세 · 기준 · 조종사별 기록 · 기간 요약 · 백업)
+  const MT_NOF = new Set(['ar', 'tr', 'vt', 'cf', 'ev', 'rp']);   // (KUH-1CG 저장소 — vt 📊 진동 추세 · 80l-maint-vtr.js)   // 비행을 열지 않아도 보이는 탭(기록 조회 · 엔진 추세 · 기준 · 조종사별 기록 · 기간 요약 · 백업)
   const _mt = { ac: 'aw189', F: [], cur: -1, tab: 'ov', msg: '', err: false, win: null, ct: null, drag: null, raf: 0, clr: 0,
     lanes: new Set(['tq', 'tgt', 'ng', 'nr', 'split', 'ias', 'alt']), trTail: '', trBand: 60, hv: 0, fz: clamp(+lsGet('mtFont', 1) || 1, 0.7, 2) };
   // ── 호기(기체) 목록 — 기종마다 · 이 기기 localStorage mtFleet { 기종: { list: [이름 …], cur: 고른 이름 } } · 백업(80i)에 함께 ──
@@ -348,6 +348,7 @@
     }
     else if (a === 'trdel') mtRecDel(v, b);
     else if (a === 'vb') mtVibPick(v);
+    else if (a === 'vt') mtVtClick(v);   // 📊 진동 추세 — 80l-maint-vtr.js
     else if (a === 'rec') mtRecClick(v);
     else if (a === 'ar') mtArClick(v, b);
     else if (a === 'cf' && v === 'reset') { lsDel(MT_KEY_CFG); _mtReanalyze(); _mtSay('기준을 기본값으로 되돌리고 다시 분석했습니다.'); _mtBody(); }
@@ -361,6 +362,7 @@
       else if (t.dataset.mtsel === 'tail') { _mt.trTail = t.value; _mtBody(); }
       else if (t.dataset.mtsel === 'band') { _mt.trBand = +t.value; _mtBody(); }
       else if (t.dataset.mtsel === 'vb') mtVibPick(t.value);
+      else if (t.dataset.mtvt) mtVtSet(t.dataset.mtvt, t.value, t);   // 📊 진동 추세 — 80l-maint-vtr.js
       else if (t.dataset.mthr) mtHrSet(t.dataset.mthr, t.value);
       else if (t.dataset.mtrtb) mtRtbSet(t.dataset.mtrtb, t.value);   // 🎯 트랙 · 밸런스 도우미 — 80d-maint-vib.js
       else if (t.dataset.mtev) mtEvSet(t.dataset.mtev, t.value);      // 🎓 평가 채점표 · 조종사 — 80g-maint-train.js
@@ -584,7 +586,8 @@
     q: { html: _mtQHtml, draw: _mtHvDraw },
     fu: { html: _mtFuHtml },
     tr: { html: _mtTrHtml, draw: _mtTrDraw },
-    vb: { html: F => mtVibHtml(F), draw: F => mtVibDraw(F) },   // 🌀 진동 — 80d-maint-vib.js(뒤에 읽힌다 — 부를 때 찾는다)
+    vb: { html: F => mtVibHtml(F), draw: F => mtVibDraw(F) },
+    vt: { html: () => mtVtHtml(), draw: () => mtVtDraw() },       // 📊 진동 추세 — 80l-maint-vtr.js(KUH-1CG 저장소 · 비행 없이 쌓인 진동 요약으로)   // 🌀 진동 — 80d-maint-vib.js(뒤에 읽힌다 — 부를 때 찾는다)
     hr: { html: F => mtHrHtml(F) },                               // ⏱ 비행시간 관리 — 80e-maint-hours.js
     hs: { html: F => mtHsHtml(F) },                               // 🩺 HUMS 상태 — 80h-maint-report.js
     ep: { html: F => mtEngHtml(F), draw: F => mtEngDraw(F) },     // 🔥 엔진 성능 — 80f-maint-eng.js

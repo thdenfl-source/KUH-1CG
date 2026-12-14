@@ -558,5 +558,6 @@
       g.lineWidth = 1.5 * d; g.beginPath(); g.arc(x2, y2, 5 * d, 0, 7); g.stroke(); g.lineWidth = d;
     });
   }
-  Object.assign(self, { MV_IND, _mvKind, MV_ENGK, MV_ENGN, _mvF, mtVibParse, mtVibSum, _mvEval, mtVibHtml, mtVibPick, mtVibDraw, MV_RTB_KEY, _mvRtbCfg, mtRtbSet, mvRtbSolve });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  // (KUH-1CG 저장소) MV_ACC ~ _mvLimOf — 📊 진동 추세 탭(80l-maint-vtr.js)이 쓴다
+  Object.assign(self, { MV_ACC, MV_ACC_KO, MV_REG, _mvMet, _mvName, _mvAcc, _mvJudge, _mvLimOf, MV_IND, _mvKind, MV_ENGK, MV_ENGN, _mvF, mtVibParse, mtVibSum, _mvEval, mtVibHtml, mtVibPick, mtVibDraw, MV_RTB_KEY, _mvRtbCfg, mtRtbSet, mvRtbSolve });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();
