@@ -221,7 +221,8 @@ function adminStandalone() {
 function adminIsIos() { try { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; } }
 // 관리 8 — 기록부 말고도 백업할 기록 — HUMS 저장 비행 · 평가 · 강평 저장 비행(백업할 때 개수를 적어 두고 늘어난 만큼 센다)
 const BACKUP_CNT_KEY = 'backupCnt';
-const BACKUP_KINDS = [['hums', 'HUMS 비행', () => (lsJson('mtTrend', []) || []).length], ['eval', '평가', () => Object.keys(lsJson('mtEval', {}) || {}).length], ['fdr', '저장 비행', () => fdrSavedList().length]];
+// (KUH-1CG 저장소 — HUMS 비행 수는 IndexedDB 누적 추세에서 센다 · 정비 파일을 읽기 전에는 예전 키)
+const BACKUP_KINDS = [['hums', 'HUMS 비행', () => (self.mtTrendAll ? mtTrendAll() : lsJson('mtTrend', []) || []).length], ['eval', '평가', () => Object.keys(lsJson('mtEval', {}) || {}).length], ['fdr', '저장 비행', () => fdrSavedList().length]];
 function _admCounts() { const c = {}; for (const [k, , f] of BACKUP_KINDS) { try { c[k] = +f() || 0; } catch (e) { c[k] = 0; } } return c; }
 async function backupStatus() {
   const last = +(lsJson(BACKUP_KEY, 0) || 0);

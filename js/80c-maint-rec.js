@@ -97,6 +97,7 @@
     try { await _mtRecWalk(d, '', L, names, data, 0); }
     catch (e) { _swallow(e); _mtSay('기록 폴더를 읽지 못했습니다 — ' + e.message, true); return -1; }
     _mtRec.names = names; _mtRec.data = data;
+    try { await mtRecRetail(); } catch (e) { _swallow(e); }   // 바꾼 호기 이름의 폴더로 옮긴다(KUH-1CG 저장소)
     if (L.length) mtTrendPutAll(L);
     try { await mtStoreDirSync(); } catch (e) { _swallow(e); }
     if (_mtWin.isOpen()) _mtRender();
@@ -125,6 +126,24 @@
     if (await rm(d, P.name)) ok = true;
     _mtRec.names.delete(P.sub.join('/') + '/' + P.name); _mtRec.names.delete(P.name); _mtRec.data.delete(s.id);
     return ok;
+  }
+  // (KUH-1CG 저장소) 호기 이름 바꾸기(80b mtTlRen) — 기록 폴더의 옛 호기/날짜/ 파일을 새 호기 이름으로 옮긴다(허용된 폴더만) → 옮긴 수
+  //   허용이 없으면 그대로 두고, 읽을 때 새 이름으로 받는다(80-maint mtTailFixer) — 다음에 폴더를 열면 옮긴다
+  async function mtRecRetail() {
+    const d = _mtRec.dir; if (!d || _mtRec.perm !== 'granted') return 0;
+    const fx = mtTailFixer(); if (!fx.any) return 0;
+    let n = 0;
+    for (const [id, x] of [..._mtRec.data]) {
+      const t = fx(x.sum.tail); if (!t || t === x.sum.tail) continue;
+      try {
+        const blob = await x.fh.getFile(), sum = { ...x.sum, tail: t }, A = mtRecPath(x.sum), B = mtRecPath(sum);
+        const rec = { kind: 'mt-flight', v: 1, ac: x.ac || 'aw189', saved: new Date().toISOString(), sum }; if (x.lock) rec.lock = x.lock;
+        await mtRecPut(d, rec, blob); const nx = _mtRec.data.get(id);   // 새 자리에 먼저 쓰고
+        if (A.sub.join('/') + '/' + A.name !== B.sub.join('/') + '/' + B.name) { await mtRecRm(x.sum); _mtRec.data.set(id, nx); _mtRec.names.add(B.sub.join('/') + '/' + B.name); }   // 옛 자리를 지운다
+        n++;
+      } catch (e) { _swallow(e); break; }
+    }
+    return n;
   }
   // 이미 허용된 기록 폴더(저절로 저장 — 묻지 않는다) · 💾 누름이면 묻거나 고르게 한다
   async function mtRecDirNow() {
@@ -242,5 +261,5 @@
     try { await navigator.share({ title: f.name, files: [f] }); }
     catch (e) { if (!e || e.name !== 'AbortError') { _swallow(e); _mtSay('공유하지 못했습니다 — 저장한 그림 파일을 직접 보내세요.', true); } }
   }
-  Object.assign(self, { MT_BK_FILE, _mtRec, _mtRecStamp, _mtRecSafe, mtRecDay, mtRecPath, mtRecPut, mtRecRm, mtRecDirNow, mtRecDirAsk, mtRecDataFile, mtRecInit, mtRecRead, mtRecSave, mtRecFiles, mtRecDel, mtRecBar, mtRecClick, mtSnap, mtSnapShare });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { MT_BK_FILE, _mtRec, _mtRecStamp, _mtRecSafe, mtRecDay, mtRecPath, mtRecPut, mtRecRm, mtRecRetail, mtRecDirNow, mtRecDirAsk, mtRecDataFile, mtRecInit, mtRecRead, mtRecSave, mtRecFiles, mtRecDel, mtRecBar, mtRecClick, mtSnap, mtSnapShare });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();

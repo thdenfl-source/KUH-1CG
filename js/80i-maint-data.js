@@ -320,7 +320,7 @@
     if (_miObj(o.rtb) && (win || !_miObj(lsJson(MV_RTB_KEY, null)))) { lsSetJson(MV_RTB_KEY, o.rtb); n.rtb = 1; }
     if (_miObj(o.fleet)) {   // 호기 목록(80b mtFleet) — 기종마다
       const cur = lsJson(MT_FLEET_KEY, {}) || {};
-      for (const [ac, E] of Object.entries(o.fleet)) if (_miObj(E) && Array.isArray(E.list) && (win || !_miObj(cur[ac]))) { cur[ac] = { list: E.list.filter(t => typeof t === 'string' && t.trim()), cur: typeof E.cur === 'string' ? E.cur : '' }; n.fleet++; }
+      for (const [ac, E] of Object.entries(o.fleet)) if (_miObj(E) && Array.isArray(E.list) && (win || !_miObj(cur[ac]))) { cur[ac] = { list: E.list.filter(t => typeof t === 'string' && t.trim()), cur: typeof E.cur === 'string' ? E.cur : '' }; if (_miObj(E.ren)) cur[ac].ren = E.ren; n.fleet++; }   // ren — 바꾼 호기 이름(KUH-1CG 저장소)
       if (n.fleet) lsSetJson(MT_FLEET_KEY, cur);
     }
     if (n.cfg) _mtReanalyze();

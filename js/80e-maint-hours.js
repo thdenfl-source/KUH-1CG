@@ -234,7 +234,7 @@
     if (!undo && ks.every(k => E[k] == null) && E.eng.every(e => MT_ENG_K.every(([f]) => e[f] == null))) { _mtSay('이전 누계(OH · FH · Landing · 엔진)를 먼저 적으세요 — 처음이면 0 을 적습니다.', true); return false; }
     ks.forEach(k => { if (E[k] != null) E[k] = Math.max(0, E[k] + sg * r.min[k]); });
     E.eng.forEach((e, k) => MT_ENG_K.forEach(([f]) => { if (e[f] != null) e[f] = Math.max(0, e[f] + sg * r.cyc[k][f]); }));
-    E.done = undo ? E.done.filter(x => x !== F.id) : [...E.done, F.id].slice(-200);
+    E.done = undo ? E.done.filter(x => x !== F.id) : [...E.done, F.id];   // (KUH-1CG 저장소 — 누적 관리: 200 상한 없앰)
     _mtHrPut(F.tail, E, all);
     _mtSay(undo ? `반영을 취소했습니다 — ${F.name}` : `누계에 반영했습니다 — OH ${mtHm(E.oh)} · FH ${mtHm(E.fh)} · Landing ${E.ldg ?? '—'}회(다음 비행의 이전 값)`);
     _mtBody();
