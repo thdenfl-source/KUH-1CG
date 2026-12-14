@@ -36,7 +36,7 @@ const replaying = p => p.waitForFunction(() => typeof _rp !== 'undefined' && _rp
 try {
   // ① 시작 화면 — 흰수리 하나 · Cockpit Mode · 🔧 MAINTENANCE
   {
-    const p = await open(() => { sessionStorage.setItem('vfrUnlocked', '1'); sessionStorage.setItem('vfrChooseAgain', '1'); });
+    const p = await open(() => { sessionStorage.setItem('kuhUnlocked', '1'); sessionStorage.setItem('vfrChooseAgain', '1'); });
     await p.waitForSelector('#gate-mode-cockpit', { state: 'visible' });
     const g = await p.evaluate(() => ({ ac: AC_TYPE, modes: [...document.querySelectorAll('.gate-mode-btn')].map(b => b.dataset.mode), maint: !!document.getElementById('gate-maint'),
       acBtns: document.querySelectorAll('#gate-ac .gate-ac-btn').length, atc: typeof openAtc, msn: typeof msnOpen }));
@@ -59,7 +59,7 @@ try {
   }
   // ② HUMS 재생 조종석 — 열면 곧바로 재생 · 계기가 HUMS 값대로
   {
-    const p = await open(() => { sessionStorage.setItem('vfrUnlocked', '1'); sessionStorage.setItem('vfrStartMode', 'cockpit'); });
+    const p = await open(() => { sessionStorage.setItem('kuhUnlocked', '1'); sessionStorage.setItem('vfrStartMode', 'cockpit'); });
     await ready(p);
     await p.waitForFunction(() => document.getElementById('kuh-hp')?.classList.contains('show'), null, { timeout: 10000 });
     const s0 = await p.evaluate(() => ({ ck: !!window._cockpitOn, run: S.running, help: document.getElementById('help-overlay').style.display,
