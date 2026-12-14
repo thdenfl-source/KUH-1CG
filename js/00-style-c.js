@@ -309,6 +309,10 @@ html.ac-cn235 #pfd-sk, html.ac-cn235 #fcp-simple, html.ac-cn235 .ctrl-bar > .ctr
 #gate-box.choose .gate-mode-btn.last { box-shadow: inset 0 0 0 2px rgba(0,229,255,0.45); }
 #gate-box.choose .gate-mode-btn.last b::after { content: ' · 지난번'; font-weight: 400; font-size: 11px; color: #9fb3c3; }
 #gate-box.choose .gate-mode-btn { position: relative; align-items: flex-start; text-align: left; padding: 12px 12px 12px 52px; min-height: 64px; }
+/* (KUH-1CG 저장소) 로그인 뒤 — 🔧 MAINTENANCE(왼쪽) · Cockpit Mode(오른쪽) 나란히 · 좁은 화면은 위아래 */
+#gate-box.choose #gate-mode { grid-template-columns: 1fr 1fr; align-items: stretch; }
+#gate-box.choose #gate-mode > #gate-maint { grid-column: auto; order: 0; display: flex; flex-direction: column; justify-content: center; }
+@media (max-width: 560px) { #gate-box.choose #gate-mode { grid-template-columns: 1fr; } }
 #gate-box.choose .gate-mode-btn::before { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 26px; line-height: 1; }
 #gate-mode-pc::before { content: '🖥'; } #gate-mode-cockpit::before { content: '🚁'; } #gate-mode-simple::before { content: '▣'; color: var(--c-accent); }
 #gate-mode-sim::before { content: '🕹'; }

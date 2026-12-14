@@ -128,13 +128,24 @@ const _lsFull = e => !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_E
 function _lsFullSay() {
   try { uiToast('저장 공간이 모자라 방금 것을 저장하지 못했습니다 — ⚙ 설정 → 전체 백업 내보내기로 먼저 백업한 뒤, 🩺 진단 기록에서 저장 공간을 확인하세요', 'err', 9000); } catch (e) { /* 알림을 못 띄워도 그만 */ }
 }
+// ── (KUH-1CG 저장소) 정비 · HUMS 자료 키를 shinesong 과 나눈다 — 같은 github.io 주소라 localStorage 를 함께 쓰므로,
+//   shinesong 이 업데이트되며 같은 키를 고치거나 지워도(호기 목록의 바꾼 이름 · 비행시간 200 상한 등) 이 앱 자료는 그대로 남게
+//   'kuh.' 를 붙인 키에 따로 둔다. 처음 한 번 옛 키 값을 복사한다(옛 키는 shinesong 몫 — 지우지 않는다).
+const LS_KUH = new Set(['mtCfg', 'mtEval', 'mtFleet', 'mtHours', 'mtPw', 'mtRtb', 'mtSync', 'mtFont', 'backupLastAt', 'backupCnt', 'backupNag']);
+const _lsK = k => LS_KUH.has(k) ? 'kuh.' + k : k;
+(() => { try { if (localStorage.getItem('kuh.lsSplit')) return;
+  LS_KUH.forEach(k => { const v = localStorage.getItem(k); if (v !== null && localStorage.getItem('kuh.' + k) === null) localStorage.setItem('kuh.' + k, v); });
+  localStorage.setItem('kuh.lsSplit', '1'); } catch (e) { /* 저장소를 못 쓰면 다음에 다시 */ } })();
+// 이 앱 자료 키 모두(kuh.*) — 업데이트 전 자동 보관본(90-kuh.js kuhSafe)이 아래 lsMigrate 가 고치기 전 값을 담는다
+function kuhLsCapture() { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('kuh.')) o[k] = localStorage.getItem(k); } } catch (e) { /* 그만 */ } return o; }
+const KUH_LS_START = kuhLsCapture();
 const CONSOLE_SAVE_MS = 800;
 const _cs = { q: new Map(), t: 0, n: 0 };   // 미룬 콘솔 저장(아래 consoleSave) — 바로 쓰거나 지우면 미룬 것은 버린다(나중 것이 이긴다)
-function lsSet(k, v) { _cs.q.delete(k); try { localStorage.setItem(k, v); return true; } catch (e) { _lsErr(e); return false; } }
-function lsSetJson(k, v) { _cs.q.delete(k); try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { _lsErr(e); return false; } }   // 글로 바꾸다 나는 예외(순환 참조)도 잡는다
-function lsDel(k) { _cs.q.delete(k); try { localStorage.removeItem(k); } catch (e) { _lsErr(e); } }
-function lsGet(k, d) { if (_cs.q.has(k)) consoleSaveFlush(); try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { _lsErr(e); return d; } }
-function lsJson(k, d) { if (_cs.q.has(k)) consoleSaveFlush(); try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { _lsErr(e); return d; } }
+function lsSet(k, v) { _cs.q.delete(k); try { localStorage.setItem(_lsK(k), v); return true; } catch (e) { _lsErr(e); return false; } }
+function lsSetJson(k, v) { _cs.q.delete(k); try { localStorage.setItem(_lsK(k), JSON.stringify(v)); return true; } catch (e) { _lsErr(e); return false; } }   // 글로 바꾸다 나는 예외(순환 참조)도 잡는다
+function lsDel(k) { _cs.q.delete(k); try { localStorage.removeItem(_lsK(k)); } catch (e) { _lsErr(e); } }
+function lsGet(k, d) { if (_cs.q.has(k)) consoleSaveFlush(); try { const v = localStorage.getItem(_lsK(k)); return v === null ? d : v; } catch (e) { _lsErr(e); return d; } }
+function lsJson(k, d) { if (_cs.q.has(k)) consoleSaveFlush(); try { const v = localStorage.getItem(_lsK(k)); return v ? JSON.parse(v) : d; } catch (e) { _lsErr(e); return d; } }
 // ── 콘솔 스위치 저장(단순화 16) — 누를 때마다 쓰지 않고 모아서 쓴다(콘솔 · 무전기 · 계기 화면 열다섯 곳이 따로 바로 쓰던 것)
 //   consoleSave(키, 값을 내는 함수) — 조용해진 뒤(CONSOLE_SAVE_MS) 키마다 한 번 · 창을 숨기거나 닫을 때(pagehide)는 곧바로.
 //   함수는 쓸 때 부른다(그때의 값 — 글이면 그대로 · 아니면 JSON). 같은 키를 읽으면(lsGet · lsJson) 먼저 쓰고, 바로 쓰거나 지우면(lsSet · lsSetJson · lsDel — 설정 들여오기 등) 미룬 것은 버린다.

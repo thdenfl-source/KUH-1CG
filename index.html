@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta name="app-ver" content="1015">
+<meta name="app-ver" content="1016">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,7 +21,7 @@
 <script src="js/00-edition.js?v=1651052737d0"></script>
 <script src="js/00-aircraft.js?v=3f9127cdb020"></script>
 <script src="js/00-params.js?v=818faed1febd"></script>
-<script src="js/00-sched.js?v=f753ca819bbd"></script>
+<script src="js/00-sched.js?v=a78d56408ae1"></script>
 <script src="js/00-popout.js?v=d7075d40b84b"></script>
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
@@ -30,7 +30,7 @@
 <script src="js/00-style.js?v=b0bc58b8d77d"></script>
 <script src="js/00-style-a.js?v=5950cf0312d8"></script>
 <script src="js/00-style-b.js?v=b3e2505ef387"></script>
-<script src="js/00-style-c.js?v=8dae02fa2e1f"></script>
+<script src="js/00-style-c.js?v=356e7b970350"></script>
 </head>
 <body>
 <!-- 시작 잠금 — 비밀번호를 넣어야 시뮬을 쓸 수 있다(js/00-gate.js). 다른 무엇보다 먼저 덮는다 -->
@@ -53,11 +53,9 @@
       <div id="gate-ac" style="display:none">
         <button type="button" class="gate-ac-btn" data-ac="aw189"><b>KUH-1CG</b><span>흰수리 · 쌍발 · GLASS Cockpit</span></button>
       </div>
-      <div class="gate-sub">흰수리 KUH-1CG — 고르세요</div>
-      <button type="button" class="gate-mode-btn" id="gate-mode-cockpit" data-mode="cockpit"><b>Cockpit Mode — HUMS 재생</b><span>3D 조종석 — HUMS 기록을 열면 그 비행의 자세 · 속도 · 고도 · 엔진 값대로 PFD · MFD · 엔진 계기가 움직입니다(조종은 하지 않습니다)</span></button>
-      <!-- 🔧 HUMS 분석(MAINTENANCE) — 비행과 따로 도는 HUMS 데이터 분석 프로그램 하나 · 한 줄 가득 가로로(위에서 고른 기종 · js/28b-hums.js maintOpen → 80-maint · 80b-maint-ui) -->
-      <div class="gate-sub gate-sub-maint">HUMS 분석</div>
+      <!-- 🔧 HUMS 분석(MAINTENANCE) — 비행과 따로 도는 HUMS 데이터 분석 프로그램 하나 · 왼쪽 — 오른쪽은 Cockpit Mode(KUH-1CG 저장소 · 흰수리 전용이라 기종 고르기 문구는 두지 않는다)(위에서 고른 기종 · js/28b-hums.js maintOpen → 80-maint · 80b-maint-ui) -->
       <button type="button" class="gate-maint-btn" id="gate-maint"><b>🔧 MAINTENANCE</b><span>한계 초과 · TQ 분할 · 접근 · 제자리 점수 · 연료 · 진동 · 비행시간 관리 · 엔진 추세 (비행과 따로)</span></button>
+      <button type="button" class="gate-mode-btn" id="gate-mode-cockpit" data-mode="cockpit"><b>Cockpit Mode — HUMS 재생</b><span>3D 조종석 — HUMS 기록을 열면 그 비행의 자세 · 속도 · 고도 · 엔진 값대로 PFD · MFD · 엔진 계기가 움직입니다(조종은 하지 않습니다)</span></button>
       <!-- (TEAM WORK 는 시작 화면에서 고르지 않는다 — 📱 기기 분리로 창을 기기마다 나눠 볼 수 있어서. 방 · 인터콤 · 좌표 전송은 🧰 도구 → 👥 TEAM WORK) -->
     </div>
   </form>
@@ -736,19 +734,19 @@
   <script src="js/29b-storm.js?v=ea74bef09814"></script>
   <script src="js/29c-sky.js?v=b8c4364d8bfa"></script>
   <script src="js/30-scenario.js?v=39463118a385"></script>
-  <script src="js/31-help.js?v=710d3c79fe54"></script>
+  <script src="js/31-help.js?v=dcfbb2bfd80e"></script>
   <script src="js/31b-help-guide.js?v=6af365919daa" type="text/plain" data-lazy="help-guide"></script>
   <script src="js/31c-help-guide2.js?v=00bbef1a837b" type="text/plain" data-lazy="help-guide"></script>
-  <script src="js/80-maint.js?v=b3c30b0fb0ea" type="text/plain" data-lazy="maint"></script>
-  <script src="js/80b-maint-ui.js?v=61f381faa320" type="text/plain" data-lazy="maint"></script>
-  <script src="js/80c-maint-rec.js?v=e770f6543b21" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80-maint.js?v=0fae265c67da" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80b-maint-ui.js?v=433e4e4ddaee" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80c-maint-rec.js?v=1d892dcbf56a" type="text/plain" data-lazy="maint"></script>
   <script src="js/80d-maint-vib.js?v=1ac97a2d50dc" type="text/plain" data-lazy="maint"></script>
   <script src="js/80e-maint-hours.js?v=9b3a9aa32d97" type="text/plain" data-lazy="maint"></script>
   <script src="js/80f-maint-eng.js?v=225b08395bd3" type="text/plain" data-lazy="maint"></script>
   <script src="js/80g-maint-train.js?v=d8f18ffec171" type="text/plain" data-lazy="maint"></script>
   <script src="js/80h-maint-report.js?v=d5e525dbf663" type="text/plain" data-lazy="maint"></script>
-  <script src="js/80i-maint-data.js?v=569cce13a162" type="text/plain" data-lazy="maint"></script>
-  <script src="js/80j-maint-store.js?v=9d7f6381b32e" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80i-maint-data.js?v=832fe66e472d" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80j-maint-store.js?v=bc8f8161e89d" type="text/plain" data-lazy="maint"></script>
   <script src="js/80k-maint-lock.js?v=a4d6580d8c92" type="text/plain" data-lazy="maint"></script>
   <script src="js/32-callout.js?v=d8396c0b5753"></script>
   <script src="js/33-train4.js?v=ca64bde22656"></script>
@@ -799,7 +797,7 @@
   <script src="js/73-feedback.js?v=3cee9f6ad0d8"></script>
   <script src="js/74-relay.js?v=84b97cf7639f"></script>
   <script src="js/76-keys.js?v=ac07b8761b64"></script>
-  <script src="js/90-kuh.js?v=22d7e6669901"></script>
+  <script src="js/90-kuh.js?v=e5ee00659b36"></script>
 
 <input type="file" id="zipFileInput" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" style="display:none" onchange="handleZipFile(this.files[0]); this.value='';"></body>
 </html>

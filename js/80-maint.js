@@ -346,7 +346,8 @@
   //     지운 비행은 'gone' 에 적어 다시 옮겨 오지 않는다)
   //   · 이 기기 보관함(80j mtStore)에 있는데 추세에 없는 비행(예전 400 상한에 밀려난 것)은 다시 채운다(80j mtStoreInit → mtTrendFill)
   const MT_TDB = 'kuhTrend', _mtT = { list: null, gone: new Set(), db: null, ready: null };
-  const _mtLegacy = () => { const a = lsJson(MT_KEY_TREND, []); return Array.isArray(a) ? a.filter(s => s && s.id) : []; };
+  //   예전 기록은 처음 한 번만 옮긴다(kuh.trendMoved) — 그 뒤 shinesong 이 같은 키에 쌓는 비행은 이 앱 추세에 섞지 않는다
+  const _mtLegacy = () => { if (lsGet('kuh.trendMoved')) return []; const a = lsJson(MT_KEY_TREND, []); return Array.isArray(a) ? a.filter(s => s && s.id) : []; };
   function _mtTdb() {
     return _mtT.db || (_mtT.db = new Promise(ok => {
       let q; try { q = indexedDB.open(MT_TDB, 1); } catch (e) { _swallow(e); ok(null); return; }
@@ -374,6 +375,7 @@
   // 처음 한 번 — IndexedDB 를 읽고 예전 localStorage 기록을 옮겨 담는다 → 비행 수
   function mtTrendInit() {
     return _mtT.ready || (_mtT.ready = (async () => {
+      await kuhSafeWait();   // 업데이트 전 자동 보관본을 먼저(90-kuh.js)
       const [L, G] = await Promise.all([_mtTtx('readonly', S => S.getAll()), _mtTtx('readonly', (S, Gs) => Gs.getAllKeys())]);
       if (!Array.isArray(L)) { if (!_mtT.list) _mtT.list = _mtTfix(_mtLegacy()); return _mtT.list.length; }   // IndexedDB 를 못 쓰면 예전처럼
       _mtT.gone = new Set(Array.isArray(G) ? G : []);
@@ -382,7 +384,7 @@
       _mtLegacy().forEach(s => { if (!m.has(s.id) && !_mtT.gone.has(s.id)) m.set(s.id, s); });   // 예전 localStorage 기록 옮겨 담기
       const raw = [...m.values()], fx = _mtTfix(raw), had = new Set(L.map(s => s.id)), put = fx.filter((s, i) => s !== raw[i] || !had.has(s.id));   // 새로 옮긴 것 · 호기 이름이 바뀐 것
       _mtT.list = _mtTsort(fx);
-      if (put.length) await _mtTtx('readwrite', S => put.forEach(s => S.put(s)));
+      if (!put.length || await _mtTtx('readwrite', S => put.forEach(s => S.put(s)))) lsSet('kuh.trendMoved', '1');
       try { if (_mtWin.isOpen()) _mtRender(); } catch (e) { _swallow(e); }
       return _mtT.list.length;
     })());

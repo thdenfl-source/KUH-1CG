@@ -12,6 +12,9 @@
 ## 규칙
 - 앱 파일(index.html · js)을 고치면 `node tools/gen-core.mjs`(sw.js 목록 · 지문) — 배포할 때 `node tools/bump-cache.mjs`(캐시 번호).
   새 js 파일은 index.html 에 넣고 `js/34-infra.js` DIAG_FILE_LABEL 에 이름을 붙인다(`gen-core --check` 가 알린다).
+- **자료를 잃지 않게** — 정비 자료 localStorage 키는 `js/00-sched.js` LS_KUH(`kuh.` 붙임), IndexedDB 는 `kuhStore` · `kuhTrend` · `kuhRec` · `kuhSafe`.
+  shinesong 의 키 · DB(`mtFleet` · `mtTrend` · `mtStore` · `mtRec` 등)는 읽기만 하고 지우거나 판 번호를 올리지 않는다.
+  저장 모양을 바꾸면 옛 자료를 옮기는 코드를 더한다(지우지 않는다) — 정비 파일은 `kuhSafeWait()`(업데이트 전 자동 보관본) 뒤에 자료를 읽는다.
 - 서비스 워커 캐시 이름은 `kuh-hums-` — 같은 github.io 주소의 shinesong 캐시(`vfr-flight-`)를 지우지 않는다.
 - 검사: `npm test`(tests/smoke.mjs — 스모크) · `npm run check`. 실제 HUMS 자료는 저장소에 넣지 않는다(tests/hums-fake.js).
 - 비밀번호는 SHA-256 해시로만 둔다(js/00-gate.js) — 평문은 어디에도 적지 않는다.

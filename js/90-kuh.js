@@ -72,3 +72,65 @@
 
   appRegister({ kuhHumsOpen, kuhFlights });
 })();
+
+// ── 🛟 업데이트 전 자동 보관본(KUH-1CG 저장소 — 앱이 업데이트되어도 자료가 날아가지 않게) ──
+//   IndexedDB 'kuhSafe' — idx(목록 · 가벼움) · body(자료). 판(app-ver)이 바뀐 첫 실행 · 하루 한 번(바뀐 게 있을 때) · 되살리기 앞에 담는다.
+//   담는 것: 이 앱 localStorage 자료(kuh.* — 00-sched.js 가 업데이트된 코드가 고치기 전 값을 잡아 둔다 KUH_LS_START) ·
+//   엔진 추세(kuhTrend) · 보관함 목록(kuhStore meta). 비행 원자료(kuhStore data)는 크고 앱이 고치지 않으므로 담지 않는다(지우기는 🔒 비밀번호로만).
+//   정비 파일(80-maint · 80j)은 이것이 끝난 뒤(kuhSafeWait) 자료를 읽고 옮긴다 · 되살리기는 🔧 MAINTENANCE → 🗂 보고 · 백업(80i).
+(() => {
+  const DB = 'kuhSafe', KEEP = 10, KEEP_UPD = 5;
+  const appVer = (document.querySelector('meta[name="app-ver"]') || {}).content || '';
+  let _db = null;
+  const open = () => _db || (_db = new Promise(ok => {
+    let q; try { q = indexedDB.open(DB, 1); } catch (e) { _swallow(e); ok(null); return; }
+    q.onupgradeneeded = () => { const d = q.result; d.createObjectStore('idx', { keyPath: 'at' }); d.createObjectStore('body'); };
+    q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); q.onblocked = () => ok(null);
+  }));
+  const tx = async (st, mode, fn) => {
+    const d = await open(); if (!d) return null;
+    return new Promise(ok => {
+      let t, r; try { t = d.transaction(st, mode); r = fn(t); } catch (e) { _swallow(e); ok(null); return; }
+      t.oncomplete = () => ok(r && typeof r === 'object' && 'readyState' in r ? r.result : true); t.onerror = t.onabort = () => { _swallow(t.error); ok(null); };
+    });
+  };
+  // 다른 IndexedDB 를 있으면 읽는다(없던 것은 만들지 않는다 · 판 번호를 주지 않아 어느 판이든)
+  const readAll = (name, st) => new Promise(ok => {
+    let q; try { q = indexedDB.open(name); } catch (e) { _swallow(e); ok([]); return; }
+    q.onupgradeneeded = () => { try { q.transaction.abort(); } catch (e) { _swallow(e); } };
+    q.onerror = () => ok([]); q.onblocked = () => ok([]);
+    q.onsuccess = () => {
+      const d = q.result, end = v => { d.close(); ok(v); };
+      try { if (!d.objectStoreNames.contains(st)) { end([]); return; } const r = d.transaction(st).objectStore(st).getAll(); r.onsuccess = () => end(r.result || []); r.onerror = () => end([]); }
+      catch (e) { _swallow(e); end([]); }
+    };
+  });
+  async function kuhSafeList() { const L = await tx(['idx'], 'readonly', t => t.objectStore('idx').getAll()); return (Array.isArray(L) ? L : []).sort((a, b) => b.at - a.at); }
+  const kuhSafeGet = at => tx(['body'], 'readonly', t => t.objectStore('body').get(at));
+  // 지금 상태를 담는다 → 목록 줄 · 담을 게 없거나(첫 실행) 하루 한 번인데 바뀐 게 없으면 null
+  async function kuhSafeTake(why, ls = kuhLsCapture()) {
+    const [trend, meta] = await Promise.all([readAll('kuhTrend', 'sum'), readAll('kuhStore', 'meta')]);
+    const own = Object.keys(ls).filter(k => LS_KUH.has(k.slice(4)));
+    if (!trend.length && !meta.length && !own.length) return null;
+    const sig = [trend.length, meta.length, JSON.stringify(ls).length, Math.max(0, ...trend.map(s => s.t0 || 0))].join('|');
+    const L = await kuhSafeList();
+    if (why === 'daily' && L[0] && L[0].sig === sig) return null;
+    const ix = { at: Date.now(), ver: appVer, why, sig, n: { trend: trend.length, meta: meta.length, tail: new Set(trend.map(s => s.tail)).size, ls: own.length } };
+    if (!await tx(['idx', 'body'], 'readwrite', t => { t.objectStore('idx').put(ix); t.objectStore('body').put({ ls, trend, meta }, ix.at); })) return null;
+    const all = [ix, ...L], keep = new Set([...all.slice(0, KEEP), ...all.filter(x => x.why === 'update').slice(0, KEEP_UPD)].map(x => x.at)), rm = all.filter(x => !keep.has(x.at));
+    if (rm.length) await tx(['idx', 'body'], 'readwrite', t => rm.forEach(x => { t.objectStore('idx').delete(x.at); t.objectStore('body').delete(x.at); }));
+    try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch (e) { _swallow(e); }   // 브라우저가 자리 모자랄 때 지우지 않게
+    return ix;
+  }
+  const kuhSafeReady = (async () => {
+    const last = lsGet('kuh.safeVer', ''), day = new Date().toISOString().slice(0, 10);
+    let r = null;
+    if (last !== appVer) r = await kuhSafeTake(last ? 'update' : 'first', KUH_LS_START);
+    else if (lsGet('kuh.safeDay', '') !== day) r = await kuhSafeTake('daily', KUH_LS_START);
+    lsSet('kuh.safeVer', appVer); lsSet('kuh.safeDay', day);
+    return r;
+  })().catch(e => { _swallow(e); return null; });
+  // 정비 파일이 자료를 읽기 전에 기다린다(IndexedDB 가 멈춰도 4초 뒤에는 간다)
+  const kuhSafeWait = (ms = 4000) => Promise.race([kuhSafeReady, new Promise(ok => setTimeout(ok, ms))]);
+  Object.assign(self, { kuhSafeList, kuhSafeGet, kuhSafeTake, kuhSafeReady, kuhSafeWait });
+})();

@@ -25,7 +25,7 @@
 #mt-wrap .mt-ar-drop { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 12px; border-color: #2f4a62; }
 `);
 
-  const MS_DB = 'mtStore', MS_KEYS = ['id', 'name', 'tail', 'ident', 'day', 'file', 'H', 'V', 'log', 'files'];
+  const MS_DB = 'kuhStore', MS_KEYS = ['id', 'name', 'tail', 'ident', 'day', 'file', 'H', 'V', 'log', 'files'];
   const _ms = { db: null, ready: null, list: [], mon: '', day: '', persist: null, err: '' };
 
   // ── 이 기기 보관함(IndexedDB) — meta: 비행마다 요약 { id, ac, day, name, saved, size, sum } · data: id → 자료(압축) ──
@@ -46,9 +46,38 @@
       tx.onerror = () => no(tx.error || new Error('저장소 오류')); tx.onabort = () => no(tx.error || new Error('저장을 끝내지 못했습니다'));
     });
   }
+  // (KUH-1CG 저장소) 보관함을 shinesong 과 나눈다 — 예전에는 같은 주소의 shinesong 과 IndexedDB 'mtStore' 를 함께 써서
+  //   shinesong 이 판 번호를 올리면(업데이트) 이 앱이 보관함을 열지 못할 수 있었다. 이제 'kuhStore' 에 따로 두고,
+  //   처음 한 번 옛 'mtStore' 의 비행을 옮겨 온다(옛 것은 shinesong 몫 — 지우지 않는다 · 판 번호를 주지 않고 열어 어느 판이든 읽는다).
+  async function _msMoveOld() {
+    if (lsGet('kuh.storeMoved')) return 0;
+    let none = false;
+    const old = await new Promise(ok => {
+      let q; try { q = indexedDB.open('mtStore'); } catch (e) { _swallow(e); ok(null); return; }
+      q.onupgradeneeded = () => { none = true; try { q.transaction.abort(); } catch (e) { _swallow(e); } };   // 없던 것 — 만들지 않는다
+      q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); q.onblocked = () => ok(null);
+    });
+    if (!old) { if (none) lsSet('kuh.storeMoved', '1'); return 0; }
+    const rd = (st, fn) => new Promise((ok, no) => { try { const r = fn(old.transaction(st, 'readonly').objectStore(st)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
+    let n = 0;
+    try {
+      if (old.objectStoreNames.contains('meta') && old.objectStoreNames.contains('data')) {
+        const metas = await rd('meta', S => S.getAll()), have = new Set(await _msTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAllKeys()) || []);
+        for (const m of metas || []) {
+          if (!m || typeof m.id !== 'string' || !m.sum || have.has(m.id)) continue;
+          const buf = await rd('data', S => S.get(m.id)); if (!buf) continue;
+          await _msTx(['meta', 'data'], 'readwrite', tx => { tx.objectStore('data').put(buf, m.id); tx.objectStore('meta').put(m); }); n++;
+        }
+      }
+      lsSet('kuh.storeMoved', '1');
+    } catch (e) { _swallow(e); } finally { try { old.close(); } catch (e) { _swallow(e); } }
+    return n;
+  }
   // 처음 한 번 — 보관함 목록을 읽는다(🔧 MAINTENANCE 로 들어올 때 · 80c 가 폴더를 읽기 전에도 기다린다)
   function mtStoreInit() {
     return _ms.ready || (_ms.ready = (async () => {
+      await kuhSafeWait();   // 업데이트 전 자동 보관본을 먼저(90-kuh.js)
+      try { _ms.moved = await _msMoveOld(); } catch (e) { _swallow(e); }
       try { const L = await _msTx(['meta'], 'readonly', tx => tx.objectStore('meta').getAll()); _ms.list = Array.isArray(L) ? L.filter(m => m && m.sum) : []; }
       catch (e) { _swallow(e); _ms.err = e.message; _ms.list = []; }
       try { if (navigator.storage && navigator.storage.persisted) _ms.persist = await navigator.storage.persisted(); } catch (e) { _swallow(e); }
@@ -173,6 +202,18 @@
     try { await _msTx(['meta', 'data'], 'readwrite', tx => { tx.objectStore('meta').delete(id); tx.objectStore('data').delete(id); }); } catch (e) { _swallow(e); return false; }
     return had;
   }
+  // (KUH-1CG 저장소) 🛟 자동 보관본 되살리기(80i) — 보관함 목록에서 빠졌지만 자료가 남아 있는 비행을 다시 목록에 → 되살린 수
+  async function mtStoreMetaBack(metas) {
+    await mtStoreInit();
+    const have = new Set(_ms.list.map(m => m.id)), add = [];
+    for (const m of metas || []) {
+      if (!m || typeof m.id !== 'string' || !m.sum || have.has(m.id)) continue;
+      let k = null; try { k = await _msTx(['data'], 'readonly', tx => tx.objectStore('data').getKey(m.id)); } catch (e) { _swallow(e); }
+      if (k != null) add.push(m);
+    }
+    if (add.length) try { await _msTx(['meta'], 'readwrite', tx => add.forEach(m => tx.objectStore('meta').put(m))); _ms.list.push(...add); } catch (e) { _swallow(e); return 0; }
+    return add.length;
+  }
   const mtStoreSum = id => { const m = _ms.list.find(x => x.id === id) || _mtRec.data.get(id); return m ? m.sum : null; };
   // 기록 폴더가 열리면(80c mtRecRead 끝) — 보관함에만 있는 비행을 폴더에도 쓴다 → 쓴 수
   async function mtStoreDirSync() {
@@ -265,5 +306,5 @@
     else if (a === 'sy') await mtSyncClick(x);
     else if (a === 'tl') { if (!mtTlGo(x)) mtTlAdd(x); }
   }
-  Object.assign(self, { mtStoreInit, mtStorePack, mtStoreUnpack, mtStoreSave, mtStoreWhere, mtStoreList, mtStoreOpen, mtStoreDel, mtStoreRetail, mtStoreSum, mtStoreLock, mtStoreRelock, mtStoreDirSync, mtArHtml, mtArDropHtml, mtArClick });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { mtStoreInit, mtStorePack, mtStoreUnpack, mtStoreSave, mtStoreWhere, mtStoreList, mtStoreOpen, mtStoreDel, mtStoreRetail, mtStoreMetaBack, mtStoreSum, mtStoreLock, mtStoreRelock, mtStoreDirSync, mtArHtml, mtArDropHtml, mtArClick });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();

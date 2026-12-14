@@ -363,6 +363,39 @@
       백업을 불러오면 파일의 값으로 되살리고(비행은 합침) 이 기기에만 있던 것은 그대로 둡니다. 위치 · 원자료는 없습니다.</div></div>`;
   }
 
+  // ── 🛟 자동 보관본(KUH-1CG 저장소 — 90-kuh.js kuhSafe) — 앱 업데이트 전 · 하루 한 번 이 기기에 저절로 담은 것 · 되살리기 ──
+  const MI_SAFE_WHY = { update: '⬆ 업데이트 전', first: '처음', daily: '📅 하루 한 번', restore: '↩ 되살리기 전', hand: '✋ 직접' };
+  const _miWhen = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  function _miSafeHtml() {
+    if (!_mi.safeT || Date.now() - _mi.safeT > 5000) {
+      _mi.safeT = Date.now();
+      Promise.all([kuhSafeList(), navigator.storage && navigator.storage.persisted ? navigator.storage.persisted().catch(() => null) : null])
+        .then(([L, p]) => { _mi.safe = L; _mi.persist = p; if (_mtWin.isOpen() && _mt.tab === 'rp') _mtBody(); }).catch(_swallow);
+    }
+    const L = _mi.safe || [];
+    return `<div class="mt-card"><h3>🛟 자동 보관본 — 업데이트로 자료를 잃지 않게</h3>
+      ${L.length ? `<div class="mt-scroll" style="white-space:nowrap"><table><tr><th>때</th><th>까닭</th><th>판</th><th class="n">추세</th><th class="n">보관함</th><th></th></tr>${L.map(x => `<tr><td>${_miWhen(x.at)}</td><td>${MI_SAFE_WHY[x.why] || escHtml(x.why)}</td><td>v${escHtml(x.ver)}</td>
+        <td class="n">${x.n.trend}</td><td class="n">${x.n.meta}</td><td>${_miBtn('sf:' + x.at, '🛟 되살리기')}</td></tr>`).join('')}</table></div>`
+        : `<div class="mt-dim">${_mi.safe ? '아직 보관본이 없습니다 — HUMS 를 열어 저장하면 다음 업데이트 · 다음 날부터 저절로 담깁니다.' : '읽는 중…'}</div>`}
+      <div class="rp-acts">${_miBtn('sfnow', '✋ 지금 보관본 만들기')}</div>
+      <div class="mt-note">앱이 업데이트되면 새 판이 자료를 읽기 전에, 그리고 하루 한 번(바뀐 것이 있을 때) 엔진 추세 · 보관함 목록 · 호기 · 비행시간 · 평가 · 기준을 이 기기에 담아 둡니다(최근 10개 + 업데이트 전 5개).
+        되살리면 그때 값으로 되돌리고 그 뒤에 더한 비행은 그대로 둡니다(되살리기 전 상태도 보관본으로 남습니다).
+        저장 공간 보호: ${_mi.persist === true ? '<b class="mt-ok">켜짐</b> — 브라우저가 자리 모자랄 때도 지우지 않습니다' : _mi.persist === false ? '<b class="mt-warn">꺼짐</b> — 홈 화면에 앱으로 설치하면 켜지기 쉽습니다' : '—'}.
+        이 기기 밖에도 남기려면 📉 엔진 추세에서 기록 폴더를 고르거나 💾 백업 파일 저장을 쓰세요.</div></div>`;
+  }
+  async function _miSafeRestore(at) {
+    const x = (_mi.safe || []).find(s => s.at === at) || (await kuhSafeList()).find(s => s.at === at); if (!x) { _mtSay('그 보관본을 찾지 못했습니다.', true); return 0; }
+    if (!await uiConfirm(`🛟 ${_miWhen(at)} 보관본(${MI_SAFE_WHY[x.why] || x.why} · v${x.ver})으로 되살릴까요?\n\n엔진 추세 ${x.n.trend}개 · 보관함 목록 ${x.n.meta}개 · 호기 · 비행시간 · 평가 · 기준을 그때 값으로 되돌립니다.\n그 뒤에 더한 비행은 그대로 두고, 되살리기 전 지금 상태도 보관본으로 남깁니다.`, { okText: '되살리기', cancelText: '그만두기' })) return 0;
+    const b = await kuhSafeGet(at); if (!b) { _mtSay('보관본을 읽지 못했습니다.', true); return 0; }
+    await kuhSafeTake('restore');
+    let nL = 0; Object.entries(b.ls || {}).forEach(([k, v]) => { const n = k.slice(4); if (k.startsWith('kuh.') && LS_KUH.has(n) && typeof v === 'string' && lsSet(n, v)) nL++; });
+    const nT = Array.isArray(b.trend) && b.trend.length ? (mtTrendPutAll(b.trend), b.trend.length) : 0;
+    const nM = await mtStoreMetaBack(b.meta);
+    _mi.safeT = 0; _mtReanalyze(); _mtRender();
+    _mtSay(`🛟 ${_miWhen(at)} 보관본으로 되살렸습니다 — 엔진 추세 ${nT} · 설정 ${nL}가지${nM ? ` · 보관함 목록 ${nM}` : ''}.`);
+    return nT + nL + nM;
+  }
+
   // ── 🗂 탭 ──
   function mtRpHtml(F) {
     return `<div class="mt-grid">
@@ -372,6 +405,7 @@
         CSV 는 엑셀에서 바로 열립니다(위치 없음 — 항적은 HUMS 변환의 GPX · KML).</div>`
         : '<div class="mt-dim">비행을 열면(📂 HUMS 열기) 이 비행의 한 장 보고서 · 시계열 CSV · 자료 상태 점검이 여기에 보입니다.</div>'}</div>
     ${_miBkHtml()}
+    ${_miSafeHtml()}
     ${F ? _miQHtml(F, mtQual(F)) : ''}
     ${_miPdHtml()}
   </div>`;
@@ -387,6 +421,8 @@
     }
     if (v.startsWith('per:')) { _mi.per = v.slice(4) === 'q' ? 'q' : 'm'; _mtBody(); return null; }
     if (v === 'bk') return mtBkSave();
+    if (v.startsWith('sf:')) return _miSafeRestore(+v.slice(3));
+    if (v === 'sfnow') return kuhSafeTake('hand').then(x => { _mi.safeT = 0; _mtSay(x ? '✋ 지금 상태를 보관본으로 담았습니다.' : '담을 자료가 아직 없습니다.', !x); _mtBody(); return x; });
     if (v === 'load') _mtPick('trend');
     return null;
   }
