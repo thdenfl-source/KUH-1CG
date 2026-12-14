@@ -117,7 +117,8 @@
     if (!o || o.v !== 1 || !o.hours || typeof o.hours !== 'object') return;
     _sy.rx = Date.now(); _sy.got = true; _sy.err = '';
     const all = lsJson(MT_HR_KEY, {}) || {}; let got = 0, mine = 0;
-    for (const [t, E] of Object.entries(o.hours)) if (E && typeof E === 'object' && (+E.u || 0) > (+(all[t] || {}).u || 0)) { all[t] = E; got++; }
+    const fx = mtTailFixer();   // 다른 기기가 옛 호기 이름으로 올린 것은 새 이름으로(KUH-1CG 저장소)
+    for (const [t0, E] of Object.entries(o.hours)) { const t = fx(t0); if (E && typeof E === 'object' && (+E.u || 0) > (+(all[t] || {}).u || 0)) { all[t] = E; got++; } }
     for (const [t, E] of Object.entries(all)) if (E && (+E.u || 0) > (+((o.hours[t] || {}).u) || 0)) mine++;
     if (got) { lsSetJson(MT_HR_KEY, all); if (_mtWin.isOpen()) _mtBody(); }
     if (mine) _sySoon(0);

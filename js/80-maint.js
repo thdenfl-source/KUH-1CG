@@ -8,7 +8,7 @@
 //   HUMS 자료 읽기(MFLIT 형식 · 항목)는 28b-hums.js — humsGather · humsSessions · humsParse · humsTail 을 그대로 쓴다.
 
 (() => {   // 관리 10 — 이 파일 안에서만 쓰는 이름은 이 안에 둔다(전역 이름 줄이기 · tools/scope-wrap.mjs) · 바깥에서 쓰는 이름만 맨 끝에서 내놓는다
-  const MT_KEY_TREND = 'mtTrend', MT_KEY_CFG = 'mtCfg', MT_TREND_MAX = 400;
+  const MT_KEY_TREND = 'mtTrend', MT_KEY_CFG = 'mtCfg';   // (KUH-1CG 저장소 — 엔진 추세는 상한 없이 IndexedDB 에 쌓는다 · 아래 mtTrendAll)
   // 한계 · 기준 표 — [키, 이름, 기본값, 단위, 출처]('h' 줄은 제목). 숫자는 앱 안의 한 곳에서 가져온다(따로 적지 않는다):
   //   MGB 토크(엔진마다 %) TUNE.kuhFlm.mgb(00-params.js · 교범 FLM) · TOT · 시동 · 식힘 FADEC(36-kuhsys.js) ·
   //   두 엔진 합 · NG · NP · NR 110 · 고출력 사용 문턱 PIP_EXC(36d-kuhpip.js — PIP EXCEEDANCE 목록과 같은 값) · NR 띠 01-state.js
@@ -338,18 +338,88 @@
       pm: A.eng ? mtPerfSum(F, A.L) : null, ffr: A.eng ? mtFfSum(F, A) : null, oil: A.eng ? mtOilSum(F) : null,   // 🔥 OAT 보정 · PERF 대비 · 오일(80f-maint-eng.js)
       tr: mtTnSum(F, A) };   // 🛟 자동회전 · 한 엔진 훈련 점수(80g-maint-train.js)
   }
-  function mtTrendAll() { const a = lsJson(MT_KEY_TREND, []); return Array.isArray(a) ? a : []; }
-  // 여럿을 한 번에(같은 비행 id 는 새 것으로) — 기록 폴더를 읽을 때 수백 개를 한 번만 적는다
-  function mtTrendPutAll(list) {
-    const ids = new Set(list.map(s => s.id)), a = mtTrendAll().filter(s => !ids.has(s.id)).concat(list);
-    a.sort((x, y) => x.t0 - y.t0);
-    if (a.length > MT_TREND_MAX) a.splice(0, a.length - MT_TREND_MAX);
-    let ok = lsSetJson(MT_KEY_TREND, a);
-    for (let i = 0; !ok && i < a.length; i += 20) { a.slice(i, i + 20).forEach(s => { delete s.vib; }); ok = lsSetJson(MT_KEY_TREND, a); }   // 자리가 모자라면 오래된 비행부터 진동 요약을 뺀다(기록 파일에는 남는다)
-    return a.length;
+  // ── KUH-1CG 저장소 — 누적 추세 관리 ──
+  //   이 프로그램의 목적은 추세 분석이다 — 엔진 추세(비행 요약)를 이 기기 IndexedDB 'kuhTrend' 에 상한 없이 쌓는다.
+  //   (예전에는 localStorage 'mtTrend' 에 모든 호기를 합쳐 최근 400 비행만 남기고, 자리(약 5MB)가 모자라면 진동 요약부터 지웠다)
+  //   · 읽기는 메모리 사본(_mtT.list — 동기) · 쓰기는 사본을 고치고 IndexedDB 에 이어서 적는다
+  //   · 처음 열 때 예전 localStorage 기록을 옮겨 담는다(같은 github.io 주소의 shinesong 이 그 키를 쓰므로 지우지는 않는다 —
+  //     지운 비행은 'gone' 에 적어 다시 옮겨 오지 않는다)
+  //   · 이 기기 보관함(80j mtStore)에 있는데 추세에 없는 비행(예전 400 상한에 밀려난 것)은 다시 채운다(80j mtStoreInit → mtTrendFill)
+  const MT_TDB = 'kuhTrend', _mtT = { list: null, gone: new Set(), db: null, ready: null };
+  const _mtLegacy = () => { const a = lsJson(MT_KEY_TREND, []); return Array.isArray(a) ? a.filter(s => s && s.id) : []; };
+  function _mtTdb() {
+    return _mtT.db || (_mtT.db = new Promise(ok => {
+      let q; try { q = indexedDB.open(MT_TDB, 1); } catch (e) { _swallow(e); ok(null); return; }
+      q.onupgradeneeded = () => { const d = q.result; d.createObjectStore('sum', { keyPath: 'id' }); d.createObjectStore('gone', { keyPath: 'id' }); };
+      q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); q.onblocked = () => ok(null);
+    }));
   }
-  function mtTrendDel(id) { lsSetJson(MT_KEY_TREND, mtTrendAll().filter(s => s.id !== id)); }
-  function mtTrendClear() { lsDel(MT_KEY_TREND); }
+  async function _mtTtx(mode, fn) {
+    const d = await _mtTdb(); if (!d) return null;
+    return new Promise(ok => {
+      let tx, r; try { tx = d.transaction(['sum', 'gone'], mode); r = fn(tx.objectStore('sum'), tx.objectStore('gone')); } catch (e) { _swallow(e); ok(null); return; }
+      tx.oncomplete = () => ok(r && typeof r === 'object' && 'readyState' in r ? r.result : true); tx.onerror = tx.onabort = () => { _swallow(tx.error); ok(null); };
+    });
+  }
+  const _mtTsort = a => a.sort((x, y) => x.t0 - y.t0);
+  // 호기 이름 바꾸기(80b mtTlRen)가 남긴 옛 이름 → 새 이름(localStorage mtFleet[기종].ren) — 옛 이름으로 들어오는 기록
+  //   (기록 폴더 · 다른 기기 파일 · 백업 · 예전 localStorage)도 새 이름으로 받는다 → fix(이름) · fix.any(바꾼 적 있나)
+  function mtTailFixer() {
+    const all = lsJson('mtFleet', {}) || {}, R = {};
+    Object.values(all).forEach(e => { if (e && e.ren && typeof e.ren === 'object') Object.assign(R, e.ren); });
+    const fix = t => { let k = 0; while (t && typeof R[t] === 'string' && R[t] !== t && k++ < 20) t = R[t]; return t; };
+    fix.any = Object.keys(R).length > 0; return fix;
+  }
+  const _mtTfix = L => { const f = mtTailFixer(); return f.any ? L.map(s => { const t = f(s.tail); return t === s.tail ? s : { ...s, tail: t }; }) : L; };
+  // 처음 한 번 — IndexedDB 를 읽고 예전 localStorage 기록을 옮겨 담는다 → 비행 수
+  function mtTrendInit() {
+    return _mtT.ready || (_mtT.ready = (async () => {
+      const [L, G] = await Promise.all([_mtTtx('readonly', S => S.getAll()), _mtTtx('readonly', (S, Gs) => Gs.getAllKeys())]);
+      if (!Array.isArray(L)) { if (!_mtT.list) _mtT.list = _mtTfix(_mtLegacy()); return _mtT.list.length; }   // IndexedDB 를 못 쓰면 예전처럼
+      _mtT.gone = new Set(Array.isArray(G) ? G : []);
+      const m = new Map(L.map(s => [s.id, s]));
+      (_mtT.list || []).forEach(s => { if (!_mtT.gone.has(s.id)) m.set(s.id, s); });   // 여는 동안 메모리에 들어온 것(예전 기록 · 새로 연 비행) — 지운 것은 빼고
+      _mtLegacy().forEach(s => { if (!m.has(s.id) && !_mtT.gone.has(s.id)) m.set(s.id, s); });   // 예전 localStorage 기록 옮겨 담기
+      const raw = [...m.values()], fx = _mtTfix(raw), had = new Set(L.map(s => s.id)), put = fx.filter((s, i) => s !== raw[i] || !had.has(s.id));   // 새로 옮긴 것 · 호기 이름이 바뀐 것
+      _mtT.list = _mtTsort(fx);
+      if (put.length) await _mtTtx('readwrite', S => put.forEach(s => S.put(s)));
+      try { if (_mtWin.isOpen()) _mtRender(); } catch (e) { _swallow(e); }
+      return _mtT.list.length;
+    })());
+  }
+  function mtTrendAll() { if (!_mtT.list) _mtT.list = _mtTfix(_mtLegacy()); return _mtT.list.slice(); }
+  // 여럿을 한 번에(같은 비행 id 는 새 것으로) — 상한 없음 · 다시 넣은 비행은 '지움'에서 뺀다
+  function mtTrendPutAll(list) {
+    list = _mtTfix((list || []).filter(s => s && s.id)); if (!list.length) return mtTrendAll().length;
+    const ids = new Set(list.map(s => s.id));
+    _mtT.list = _mtTsort(mtTrendAll().filter(s => !ids.has(s.id)).concat(list));
+    ids.forEach(id => _mtT.gone.delete(id));
+    mtTrendInit().then(() => _mtTtx('readwrite', (S, G) => list.forEach(s => { S.put(s); G.delete(s.id); })));
+    return _mtT.list.length;
+  }
+  // 이 기기 보관함에 있는데 추세에 없는 비행을 채운다(지운 것은 빼고) → 채운 수
+  async function mtTrendFill(sums) {
+    await mtTrendInit();
+    const have = new Set(mtTrendAll().map(s => s.id)), miss = (sums || []).filter(s => s && s.id && !have.has(s.id) && !_mtT.gone.has(s.id));
+    if (miss.length) mtTrendPutAll(miss);
+    return miss.length;
+  }
+  function mtTrendDel(id) {
+    _mtT.list = mtTrendAll().filter(s => s.id !== id); _mtT.gone.add(id);
+    mtTrendInit().then(() => _mtTtx('readwrite', (S, G) => { S.delete(id); G.put({ id }); }));
+  }
+  function mtTrendClear() {
+    const ids = mtTrendAll().map(s => s.id).concat(_mtLegacy().map(s => s.id));
+    _mtT.list = []; ids.forEach(id => _mtT.gone.add(id));
+    mtTrendInit().then(() => _mtTtx('readwrite', (S, G) => { S.clear(); ids.forEach(id => G.put({ id })); }));   // 예전 localStorage 키는 shinesong 몫이라 두고 '지움'으로만 막는다
+  }
+  // 호기 이름 바꾸기(80b mtTlRen — 이름표를 먼저 적은 뒤) — 옛 이름의 추세 기록을 새 이름으로 → 바꾼 수
+  function mtTrendRetail() {
+    const fx = mtTailFixer(), L = mtTrendAll().filter(s => fx(s.tail) !== s.tail);
+    if (L.length) mtTrendPutAll(L);
+    return L.length;
+  }
+  mtTrendInit();
   // 기록 파일 읽기 — 비행 하나(💾 기록 저장 { kind: 'mt-flight', sum }) · 여럿({ kind: 'mt-flights', list }) · 예전 내보내기({ kind: 'mt-trend', list }) · 백업({ kind: 'mt-backup', trend }) · 배열
   //   → 요약 배열(id · t0 가 있는 것만) · 기록 파일이 아니면 null
   function mtRecParse(txt) {
@@ -371,5 +441,5 @@
     const prev = a.slice(0, -1), m = _mtMean(prev), sd = _mtSd(prev), last = a[n - 1];
     return { n, slope: sxx ? sxy / sxx * 10 : 0, last, m, sd, flag: prev.length >= 4 && sd > 0 && Math.abs(last - m) > 2 * sd };
   }
-  Object.assign(self, { MT_KEY_CFG, mtLimRows, MT_LIM_Q, mtCfg, mtLim, mtCfgSet, _mtKt, _mtFt, _mtOn, _mtRq, _mtMed, _mtMean, _mtSd, _mtSpans, mtAnalyze, MT_PH, mtReadFiles, mtSummary, mtTrendAll, mtTrendPutAll, mtTrendDel, mtTrendClear, mtRecParse, mtTrendImport, mtTrendStat });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { MT_KEY_CFG, mtLimRows, MT_LIM_Q, mtCfg, mtLim, mtCfgSet, _mtKt, _mtFt, _mtOn, _mtRq, _mtMed, _mtMean, _mtSd, _mtSpans, mtAnalyze, MT_PH, mtReadFiles, mtSummary, mtTrendAll, mtTrendPutAll, mtTrendDel, mtTrendClear, mtTrendInit, mtTrendFill, mtTrendRetail, mtTailFixer, mtRecParse, mtTrendImport, mtTrendStat });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();

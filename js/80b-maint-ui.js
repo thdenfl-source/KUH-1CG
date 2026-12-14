@@ -98,9 +98,10 @@
   function mtFleet(ac = _mt.ac) {
     const all = lsJson(MT_FLEET_KEY, {}) || {}, e = all[ac];
     const list = e && Array.isArray(e.list) ? e.list.filter(t => typeof t === 'string' && t.trim()) : (MT_FLEET_DEF[ac] || []).slice();
-    return { list, cur: e && list.includes(e.cur) ? e.cur : list[0] || '' };
+    const ren = e && e.ren && typeof e.ren === 'object' ? e.ren : {};   // (KUH-1CG 저장소) 바꾼 호기 이름 — 옛 이름 → 새 이름(mtTlRen · 80-maint mtTailFixer)
+    return { list, cur: e && list.includes(e.cur) ? e.cur : list[0] || '', ren };
   }
-  function _mtFleetPut(E, ac = _mt.ac) { const all = lsJson(MT_FLEET_KEY, {}) || {}; all[ac] = { list: E.list, cur: E.cur }; lsSetJson(MT_FLEET_KEY, all); }
+  function _mtFleetPut(E, ac = _mt.ac) { const all = lsJson(MT_FLEET_KEY, {}) || {}; all[ac] = { list: E.list, cur: E.cur }; if (E.ren && Object.keys(E.ren).length) all[ac].ren = E.ren; lsSetJson(MT_FLEET_KEY, all); }
   const mtTl = () => mtFleet().cur;
   const _mtTlNorm = v => String(v || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 24);
   // 호기 고르기 — 그 호기의 마지막 열어 둔 비행으로 · 엔진 추세 · 기간 요약도 그 호기로
@@ -117,7 +118,7 @@
     if (!t) { _mtSay('더할 호기 이름을 적으세요 — 예: KCG B529', true); return false; }
     const same = E.list.find(x => x.toUpperCase() === t);
     if (same) { mtTlGo(same); _mtSay(`${same} 는 이미 목록에 있습니다 — 그 호기를 골랐습니다.`); return false; }
-    E.list.push(t); E.cur = t; _mtFleetPut(E);
+    E.list.push(t); E.cur = t; delete E.ren[t]; _mtFleetPut(E);   // 예전에 다른 이름으로 바꾼 이름을 다시 쓰면 — 그 이름의 새 기록은 옮기지 않는다
     mtTlGo(t); _mtSay(`호기 ${t} 를 더했습니다 — 이제 여는 HUMS 는 ${t} 로 들어갑니다.`); return true;
   }
   function mtTlDel(b) {
@@ -126,6 +127,31 @@
     _mt.tlDel = 0; E.list = E.list.filter(x => x !== t); E.cur = E.list[0] || ''; _mtFleetPut(E);
     if (E.cur) mtTlGo(E.cur); else _mtRender();
     _mtSay(`${t} 를 호기 목록에서 뺐습니다 — 저장한 기록은 그대로입니다(같은 이름으로 다시 더하면 다시 보입니다).`); return true;
+  }
+  // ✏ 호기 이름 바꾸기(KUH-1CG 저장소 — 누적 관리) — 고른 호기를 새 이름으로: 호기 목록 · 열어 둔 비행 · 엔진 추세 · 비행시간 · 평가 ·
+  //   이 기기 보관함 · 기록 폴더(허용된 곳 — 옛 호기 폴더에서 새 호기 폴더로 옮긴다)를 함께 바꾼다. 옛 이름은 mtFleet[기종].ren 에 남겨
+  //   나중에 옛 이름으로 들어오는 기록(다른 기기 파일 · 백업 · 허용이 없던 기록 폴더)도 새 이름으로 받는다. 비행 id 는 그대로라 겹치지 않는다.
+  async function mtTlRen(v, b) {
+    const E = mtFleet(), a = E.cur, t = _mtTlNorm(v);
+    if (!a) { _mtSay('이름을 바꿀 호기를 먼저 고르세요.', true); return false; }
+    if (!t || t === a) { _mtSay(`${a} 의 새 이름을 호기 칸(＋ 추가 왼쪽)에 적고 ✏ 이름 바꾸기를 누르세요 — 예: KCG B529`, true); return false; }
+    if (E.list.some(x => x !== a && x.toUpperCase() === t)) { _mtSay(`${t} 는 이미 호기 목록에 있습니다 — 다른 이름을 적으세요.`, true); return false; }
+    if (Date.now() - (_mt.tlRen || 0) > 4000 || _mt.tlRenTo !== t) { _mt.tlRen = Date.now(); _mt.tlRenTo = t; if (b) { b.textContent = `${a} → ${t} — 한 번 더 누르세요`; b.classList.add('mt-warn'); } return false; }
+    _mt.tlRen = 0; _mt.tlRenTo = '';
+    const ren = { ...E.ren }; delete ren[t]; Object.keys(ren).forEach(k => { if (ren[k] === a) ren[k] = t; }); ren[a] = t;
+    E.list = E.list.map(x => x === a ? t : x); E.cur = t; E.ren = ren; _mtFleetPut(E);
+    const rn = n => typeof n === 'string' && n.startsWith(a + ' ') ? t + n.slice(a.length) : n;
+    let nO = 0; _mt.F.forEach(F => { if (F.tail !== a) return; F.tail = t; F.name = rn(F.name); if (F.sum) F.sum = { ...F.sum, tail: t }; nO++; });
+    const nT = mtTrendRetail();
+    const H = lsJson(MT_HR_KEY, {}) || {}; let nH = 0;
+    if (H[a]) { const o = H[a], n = H[t]; H[t] = n ? { ...n, ...o, done: [...new Set([...(n.done || []), ...(o.done || [])])] } : o; delete H[a]; lsSetJson(MT_HR_KEY, H); appHookRun('mtHours', t); nH = 1; }
+    const EV = mtEvalAll(); let nE = 0; Object.values(EV).forEach(r => { if (r && r.tail === a) { r.tail = t; nE++; } }); if (nE) lsSetJson(MG_EVAL_KEY, EV);
+    let nS = 0, nD = 0; try { nS = await mtStoreRetail(); } catch (e) { _swallow(e); }
+    try { nD = await mtRecRetail(); } catch (e) { _swallow(e); }
+    _mt.trTail = t; mtRpSet('tail', t); _mtRender();
+    _mtSay(`✏ 호기 ${a} → ${t} 로 바꿨습니다 — 엔진 추세 ${nT} · 이 기기 보관함 ${nS}${nD ? ` · 기록 폴더 ${nD}` : ''} · 열어 둔 비행 ${nO}${nH ? ' · 비행시간 누계' : ''}${nE ? ` · 평가 ${nE}` : ''} 를 새 이름으로 옮겼습니다.` +
+      (_mtRec.dir && _mtRec.perm !== 'granted' ? ' 기록 폴더는 허용이 없어 다음에 폴더를 열 때 옮깁니다.' : ''));
+    return true;
   }
   function _mtTlHtml() {
     const { list, cur } = mtFleet(), saved = mtTrendAll(), nS = t => saved.filter(x => x.tail === t).length, nO = t => _mt.F.filter(f => f.tail === t).length;
@@ -136,6 +162,7 @@
       <span class="mt-sp"></span>
       <input type="text" data-mtin="tl" maxlength="24" placeholder="새 호기 — 예: KCG B529" aria-label="새 호기 이름">
       <button type="button" class="mt-btn" data-mt="tl+" title="적은 이름을 이 기종의 호기 목록에 더합니다">＋ 추가</button>
+      ${cur ? `<button type="button" class="mt-btn" data-mt="tl~" title="고른 호기(${escHtml(cur)})를 왼쪽 칸에 적은 이름으로 바꿉니다 — 쌓인 추세 · 비행시간 · 보관함 기록도 함께 옮깁니다">✏ 이름 바꾸기</button>` : ''}
       ${cur ? `<button type="button" class="mt-btn mt-x" data-mt="tl-" title="고른 호기를 목록에서 뺍니다(저장한 기록은 지우지 않음)">− ${escHtml(cur)} 빼기</button>` : ''}</div>`;
   }
   const _mtWin = appModal('mt-wrap', { attr: 'mt', backdrop: false, init: _mtInit, onClick: (k, b) => { _mtClick(k, b); mtBkSoon(); }, onOpen: w => { _mtRender(); w.focus(); } });   // 열면 글쇠 초점을 창으로(뒤의 처음 화면 단추가 Enter · 빈칸을 받지 않게)
@@ -176,24 +203,39 @@
     let R; try { R = await mtReadFiles(files); } catch (e) { _swallow(e); _mtSay('HUMS 를 읽지 못했습니다 — ' + e.message, true); return 0; }
     if (!R.flights.length) { _mtSay(R.err || 'HUMS 에서 비행을 찾지 못했습니다.', true); return 0; }
     const tl = mtTl();
-    R.flights.forEach(F => {
-      F.ident = F.tail; if (tl) { F.tail = tl; if (F.name.startsWith(F.ident)) F.name = tl + F.name.slice(F.ident.length); }   // 고른 호기로 넣는다(파일의 IDENT 표시는 F.ident)
-      F.A = mtAnalyze(F.H); F.sum = mtSummary(F, F.A);
-    });
+    R.flights.forEach(F => { F.ident = F.tail; if (tl) { F.tail = tl; if (F.name.startsWith(F.ident)) F.name = tl + F.name.slice(F.ident.length); } });   // 고른 호기로 넣는다(파일의 IDENT 표시는 F.ident)
+    // (KUH-1CG 저장소 — 누적 관리) 이미 저장한 비행이면 덮어쓸지 묻는다(사람이 고른 파일만) — 건너뛰면 저장한 기록을 그대로 두고 그 호기 이름으로 연다
+    const skip = new Set();
+    if (ask && save) {
+      try { await mtStoreInit(); } catch (e) { _swallow(e); }
+      const had = new Map(mtStoreList().map(m => [m.id, m])), dup = R.flights.filter(F => had.has(F.id));
+      if (dup.length) {
+        const other = [...new Set(dup.map(F => had.get(F.id).sum.tail).filter(t => t !== tl))];
+        const ow = await uiConfirm(`📂 이미 저장한 비행이 ${dup.length}개 있습니다 — ${dup.slice(0, 4).map(F => F.name.slice(F.tail.length + 1)).join(' · ')}${dup.length > 4 ? ' …' : ''}` +
+          (other.length ? `\n⚠ 저장된 호기: ${other.join(' · ')} — 지금 고른 호기는 ${tl || '(없음)'} 입니다.` : '') +
+          `\n\n덮어쓰기 — 지금 고른 호기 · 지금 기준으로 다시 저장합니다(같은 비행이라 겹쳐 쌓이지 않습니다).\n건너뛰기 — 저장한 기록을 그대로 두고 저장한 대로 엽니다.`,
+          { okText: '덮어쓰기', cancelText: '건너뛰기' });
+        if (!ow) dup.forEach(F => { const m = had.get(F.id), t = m.sum.tail; skip.add(F.id); if (t && t !== F.tail) { if (F.name.startsWith(F.tail + ' ')) F.name = t + F.name.slice(F.tail.length); F.tail = t; } });
+      }
+    }
+    R.flights.forEach(F => { F.A = mtAnalyze(F.H); F.sum = mtSummary(F, F.A); });
     _mtAdd(R.flights);
     // 저절로 저장 — 이 기기 보관함(늘) · 허용된 기록 폴더 · 엔진 추세(80j mtStoreSave) — 📅 기록 조회에서 날짜별로 다시 연다
+    const put = R.flights.filter(F => !skip.has(F.id));
     let sv = { idb: false, dir: undefined, err: save ? '' : '🔒 기록 비밀번호를 넣지 않음' };
-    if (save) try { sv = await mtStoreSave(R.flights, { lock }); } catch (e) { _swallow(e); sv.err = e.message; }
+    if (save && put.length) try { sv = await mtStoreSave(put, { lock }); } catch (e) { _swallow(e); sv.err = e.message; }
     _mtRender();
     const e = _mtF().A.ev, nx = e.filter(x => x.lv === 'exc').length, nv = R.flights.reduce((s, f) => s + (f.V ? f.V.n : 0), 0), at = mtStoreWhere(sv);
-    _mtSay(`${tl ? `호기 ${tl} — ` : ''}${R.flights.length}개 비행을 읽었습니다(${R.flights.map(f => f.name).join(' · ')}) — 초과 ${nx} · 주의 ${e.length - nx}${nv ? ` · 🌀 진동 자료 ${nv}건` : ''} — ${at ? `💾 ${at}에 날짜별로 저장했습니다(📅 기록 조회 · 📉 엔진 추세)` : `⚠ 저장하지 못했습니다${sv.err ? '(' + sv.err + ')' : ''} — 💾 기록 저장을 누르세요`}${R.bad.length ? '\n못 읽음: ' + R.bad.join(' · ') : ''}`, !at);
+    _mtSay(`${tl ? `호기 ${tl} — ` : ''}${R.flights.length}개 비행을 읽었습니다(${R.flights.map(f => f.name).join(' · ')}) — 초과 ${nx} · 주의 ${e.length - nx}${nv ? ` · 🌀 진동 자료 ${nv}건` : ''} — ${skip.size ? `이미 저장한 ${skip.size}개는 그대로 두었습니다 — ` : ''}${!put.length && skip.size ? '' : at ? `💾 ${at}에 날짜별로 저장했습니다(📅 기록 조회 · 📉 엔진 추세)` : `⚠ 저장하지 못했습니다${sv.err ? '(' + sv.err + ')' : ''} — 💾 기록 저장을 누르세요`}${R.bad.length ? '\n못 읽음: ' + R.bad.join(' · ') : ''}`, !at && put.length > 0);
     return R.flights.length;
   }
   // 비행들을 열어 둔 목록에 넣고(같은 비행은 새 것으로) 마지막 것을 고른다 — HUMS 열기 · 📅 기록 조회(80j)
   function _mtAdd(Fs) {
     Fs.forEach(F => { const i = _mt.F.findIndex(x => x.id === F.id); if (i >= 0) _mt.F[i] = F; else _mt.F.push(F); });
     _mt.F.sort((a, b) => a.H.pts[0].t - b.H.pts[0].t);
-    while (_mt.F.length > MT_FLIGHTS_MAX) _mt.F.shift();
+    // 넘치면 이번에 넣은 것이 아닌 오래된 비행부터 뺀다(KUH-1CG 저장소 — 📅 지난 날을 '이 날 모두 열기' 하면 새로 연 비행이 빠져 빈 화면이 되던 것)
+    const keep = new Set(Fs.map(F => F.id));
+    while (_mt.F.length > MT_FLIGHTS_MAX) { const k = _mt.F.findIndex(x => !keep.has(x.id)); _mt.F.splice(k >= 0 ? k : 0, 1); }
     _mt.cur = _mt.F.findIndex(x => x.id === Fs[Fs.length - 1].id); _mt.win = null; _mt.ct = null; _mt.hv = 0;
     if (_mt.tab === 'cf' || _mt.tab === 'ar') _mt.tab = 'ov';
     _mtRender();
@@ -266,6 +308,7 @@
     if (k === 'saveall') { const ids = new Set(mtTrendAll().map(s => s.id)), tl = mtTl(); mtRecSave(_mt.F.filter(f => (!tl || f.tail === tl) && !ids.has(f.id))); return; }
     if (k === 'tl+') { const i = _mtWin.el().querySelector('[data-mtin="tl"]'); mtTlAdd(i && i.value); return; }
     if (k === 'tl-') { mtTlDel(b); return; }
+    if (k === 'tl~') { const i = _mtWin.el().querySelector('[data-mtin="tl"]'); mtTlRen(i && i.value, b); return; }
     if (k === 'snap') { mtSnap(); return; }
     if (k === 'share') { mtSnapShare(); return; }
     const [a, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
@@ -780,5 +823,5 @@
     <div class="mt-note">바꾼 값은 이 기기에만 남고(주황 테두리), 바꾸면 열어 둔 비행을 모두 다시 분석합니다. 엔진 한계 기본값은 앱 안의 한 곳(교범 FLM MGB 표 · FADEC · PIP EXCEEDANCE)에서 가져옵니다 —
       NG · NP 한계는 교범에 수치가 없어 시뮬레이터 값이고, 비행 품질 기준은 교관 평가를 위한 기본값입니다. 부대 기준에 맞춰 고쳐 쓰세요.</div></div>`;
   }
-  Object.assign(self, { MT_FLEET_KEY, mtFleet, mtTl, mtTlGo, mtTlAdd, mtTlDel, MT_TABS, MT_C1, MT_C2, MT_NOF, _mt, _mtWin, mtShow, mtClose, mtKey, _mtSay, _mtF, _mtHms, _mtMs, _mtR, _mtLvHtml, _mtScHtml, _mtPick, _mtLoad, _mtAdd, MT_FLIGHTS_MAX, _mtReanalyze, _mtRender, _mtBody, _mtClick, mtFont, _mtGo, _mtIdx, MT_LANES, _mtTsLanes, MT_PAGE, MT_TR });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { MT_FLEET_KEY, mtFleet, mtTl, mtTlGo, mtTlAdd, mtTlDel, mtTlRen, MT_TABS, MT_C1, MT_C2, MT_NOF, _mt, _mtWin, mtShow, mtClose, mtKey, _mtSay, _mtF, _mtHms, _mtMs, _mtR, _mtLvHtml, _mtScHtml, _mtPick, _mtLoad, _mtAdd, MT_FLIGHTS_MAX, _mtReanalyze, _mtRender, _mtBody, _mtClick, mtFont, _mtGo, _mtIdx, MT_LANES, _mtTsLanes, MT_PAGE, MT_TR });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();
