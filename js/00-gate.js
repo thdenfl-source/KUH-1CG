@@ -12,12 +12,10 @@
 // (앱에는 이와 다른 '화면 잠금'(#lock-overlay · 07-sim.js)이 따로 있다 — 이름을 gate 로 가른다)
 // ─────────────────────────────────────────────────────────────
 (function () {
-  // 판마다 비밀번호가 다르다(js/00-edition.js — 이 파일보다 먼저 읽힌다): shinesong(full) · Flightsimulator(proc)
-  //   판마다 둘 — 영문 자판으로 친 것 · 한글 자판으로 친 것(같은 글쇠를 누르면 한글이 된다) 어느 쪽이든 맞다
-  const LOCK_HASH_FULL = ['8b3923f7aa11169b84db0436811860d348a5bd64000e93dfe6070ef72fd269d6', '3c81ff2f410a57b600e3ba0d2989c565f3e85f8046c5e89d1a3fc239d764a858'];
-  const LOCK_HASH_PROC = ['fe5f103afb59882d3b0f38d61152a835729626559128e397cff9d09bfc25d92e', '2b174d5d1bdb8354315ab2eba7850a2a3ae7b8922e4dcc2f40c7a00bfaed1a30'];
-  const LOCK_HASH = (typeof APP_EDITION !== 'undefined' && APP_EDITION === 'proc') ? LOCK_HASH_PROC : LOCK_HASH_FULL;
-  const LOCK_KEY  = 'vfrUnlocked';
+  // KUH-1CG 저장소 — 이 앱의 비밀번호 하나(판과 상관없이)
+  //   둘 — 영문 자판으로 친 것 · 한글 자판으로 친 것(같은 글쇠를 누르면 한글이 된다) 어느 쪽이든 맞다
+  const LOCK_HASH = ['fe5f103afb59882d3b0f38d61152a835729626559128e397cff9d09bfc25d92e', '2b174d5d1bdb8354315ab2eba7850a2a3ae7b8922e4dcc2f40c7a00bfaed1a30'];
+  const LOCK_KEY  = 'kuhUnlocked';   // KUH-1CG 저장소 — shinesong(vfrUnlocked)과 같은 주소라도 따로 푼다
 
   // SHA-256(UTF-8) → 16진 문자열. 보안 맥락(https)이 아니어도 돌도록 직접 셈한다.
   function sha256Hex(str) {
