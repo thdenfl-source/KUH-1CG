@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta name="app-ver" content="1013">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="apple-touch-icon" sizes="192x192" href="icon.png">
+<title>Flight Simulator — 기기 화면</title>
+<!-- 📱 기기 분리 — 휴대폰 · 태블릿에서 PC 의 시현창(지금 기종에 있는 창 하나 — ▤ 로 바꾼다)을 보고 누른다.
+     PC 의 칵핏 모드 🪟 패널 → 📱 기기 분리 가 QR 로 이 주소를 준다(js/71-devscr.js) · 주소의 # 뒤 방 이름 · 열쇠로 PC 에 잇는다.
+     앱을 통째로 돌리지 않는다 — 꾸밈(js/00-style*.js) · 통로(js/00-link.js) · 이 화면(js/remote-view.js)만 읽는다
+     (그래서 시작 비밀번호를 묻지 않는다 · 열쇠를 가진 기기만 PC 화면을 보고 누를 수 있다) -->
+<script src="js/00-style.js?v=b0bc58b8d77d"></script>
+<script src="js/00-style-a.js?v=5950cf0312d8"></script>
+<script src="js/00-style-b.js?v=b3e2505ef387"></script>
+<script src="js/00-style-c.js?v=8dae02fa2e1f"></script>
+<style id="rv-css">/* PC 가 보낸 기종 전용 꾸밈(remote-view.js rvCss) */</style>
+</head>
+<body>
+<div id="rv-root">
+  <div id="rv-stage"><div id="rv-frame"></div></div>
+  <div id="rv-bar"><span id="rv-dot"></span><span id="rv-msg">PC 에 잇는 중…</span><button type="button" id="rv-menu" title="다른 화면 — 지금 PC 기종에 있는 창" hidden>▤</button><button type="button" id="rv-fs" title="화면 가득">⛶</button></div>
+  <div id="rv-list" hidden></div>
+  <div id="rv-toast"></div>
+  <div id="rv-dlg" hidden></div>
+  <div id="rv-cover"><div id="rv-cover-msg">PC 에 잇는 중…</div></div>
+</div>
+<script src="js/00-link.js?v=39c204066b70"></script>
+<script src="js/remote-view.js?v=d28273519fe3"></script>
+</body>
+</html>

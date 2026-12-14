@@ -1,0 +1,6 @@
+# 의존성은 npm ci 로 설치한다(저장소에 넣지 않는다)
+node_modules/
+# 배포본 · 검사 찌꺼기
+dist/
+*.log
+.DS_Store

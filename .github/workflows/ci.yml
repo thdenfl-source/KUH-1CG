@@ -1,0 +1,23 @@
+name: 검사
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  smoke:
+    name: 스모크 · sw.js 목록
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: sw.js CORE · 지문
+        run: npm run check
+      - name: 스모크(시작 화면 · HUMS 재생 조종석 · MAINTENANCE)
+        run: npm test
