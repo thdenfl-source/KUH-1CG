@@ -43,6 +43,9 @@ try {
     ok(g.ac === 'aw189' && g.acBtns === 1, `기종은 흰수리(aw189) 하나 — ${g.ac}`);
     ok(g.modes.join() === 'cockpit' && g.maint, `시작 화면 — ${g.modes.join(' · ')} · MAINTENANCE`);
     ok(g.atc === 'undefined', 'ATC 관제석 · 🎯 탑재장비 파일이 없다');
+    const bx = await p.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(); const m = r('gate-maint'), c = r('gate-mode-cockpit');
+      return { side: m.right <= c.left + 1 && Math.abs(m.top - c.top) < 2, pick: [...document.querySelectorAll('#gate-mode .gate-sub')].filter(e => e.offsetParent).length }; });
+    ok(bx.side && !bx.pick, `시작 화면 — 🔧 MAINTENANCE(왼쪽) · Cockpit Mode(오른쪽) 나란히 · 기종 고르기 문구 없음 ${JSON.stringify(bx)}`);
     await p.click('#gate-maint');
     await p.waitForFunction(() => document.getElementById('mt-wrap') && document.getElementById('mt-wrap').style.display === 'flex', null, { timeout: 30000 });
     ok(true, '🔧 MAINTENANCE(HUMS 분석)가 열린다');
@@ -105,7 +108,7 @@ try {
     await p.evaluate(() => { const s = mtTrendAll()[0], L = [];
       for (let i = 0; i < 500; i++) L.push({ ...s, id: 'X' + i, t0: s.t0 - (i + 1) * 864e5 });
       mtTrendPutAll(L);
-      lsSetJson('mtTrend', [{ ...s, id: 'LEGACY1', t0: s.t0 - 1e12 }]);
+      lsSetJson('mtTrend', [{ ...s, id: 'LEGACY1', t0: s.t0 - 1e12 }]); localStorage.removeItem('kuh.trendMoved');   // 옛 기기처럼(아직 옮기지 않음)
       lsSetJson('mtHours', { 'KCG B521': { done: ['a'], u: 1 } }); });
     for (let k = 0; k < 50 && (await idbN()) < 515; k++) await p.waitForTimeout(100);
     await p.reload(); await maint();
@@ -140,6 +143,51 @@ try {
     });
     ok(w.a.asked === 1 && w.a.tail === 'KCG B599' && !w.a.st, `같은 비행 다시 열기 → 묻고, 건너뛰면 저장한 그대로(${w.a.tail})`);
     ok(w.asked === 2 && w.tail === 'KCG B522' && w.st === 'KCG B522' && w.tr === 'KCG B522' && w.same, `덮어쓰기 → 지금 호기로 다시 저장 · 추세 수는 그대로 ${JSON.stringify(w)}`);
+    ok(!p.errs.length, `페이지 오류 없음 ${p.errs.join(' | ')}`);
+    await p.close();
+  }
+  // ④ 업데이트로 자료를 잃지 않게 — shinesong 과 저장소 나누기 · 🛟 자동 보관본 · 비행 탭의 날짜
+  {
+    const p = await open(() => { sessionStorage.setItem('kuhUnlocked', '1'); sessionStorage.setItem('vfrChooseAgain', '1');
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('mtFleet', JSON.stringify({ aw189: { list: ['KCG B521', 'OLD9'], cur: 'KCG B521' } })); } });   // 예전에 shinesong 과 함께 쓰던 키
+    const maint = async () => {
+      await p.waitForSelector('#gate-maint', { state: 'visible' }); await p.click('#gate-maint');
+      await p.waitForFunction(() => document.getElementById('mt-wrap') && document.getElementById('mt-wrap').style.display === 'flex' && typeof mtTrendInit === 'function', null, { timeout: 30000 });
+      await p.evaluate(async () => { await mtTrendInit(); await mtStoreInit(); });
+    };
+    await maint();
+    const a = await p.evaluate(() => { const had = mtFleet().list.includes('OLD9'); localStorage.setItem('mtFleet', '{}');   // shinesong 이 같은 키를 바꿔도
+      return { had, still: mtFleet().list.includes('OLD9'), own: !!localStorage.getItem('kuh.mtFleet') }; });
+    ok(a.had && a.still && a.own, `호기 목록을 shinesong 과 나눈다(kuh.mtFleet) — 옛 값 옮김 · shinesong 이 바꿔도 그대로 ${JSON.stringify(a)}`);
+    // 예전 공용 보관함 mtStore 에만 있는 비행 → 처음 열 때 kuhStore 로 옮겨 온다
+    await p.addScriptTag({ content: FAKE });
+    const id = await p.evaluate(async () => {
+      const f = humsFakeMake({ day: [2026, 10, 5], ses: 4, hour: 9 }); await _mtLoad([new File([f.u8], 'MFLIT.HSD'), new File([f.ident], 'IDENT.HSD')]);
+      const F = _mtF(), rd = (db, st, fn) => new Promise(ok => { const q = indexedDB.open(db); q.onsuccess = () => { const r = fn(q.result.transaction(st).objectStore(st)); r.onsuccess = () => { q.result.close(); ok(r.result); }; }; });
+      const meta = await rd('kuhStore', 'meta', S => S.get(F.id)), buf = await rd('kuhStore', 'data', S => S.get(F.id));
+      await new Promise(ok => { const q = indexedDB.open('mtStore', 1); q.onupgradeneeded = () => { q.result.createObjectStore('meta', { keyPath: 'id' }); q.result.createObjectStore('data'); };
+        q.onsuccess = () => { const t = q.result.transaction(['meta', 'data'], 'readwrite'); t.objectStore('meta').put(meta); t.objectStore('data').put(buf, F.id); t.oncomplete = () => { q.result.close(); ok(); }; }; });
+      await mtStoreDel(F.id); localStorage.removeItem('kuh.storeMoved'); localStorage.setItem('kuh.safeVer', 'old');   // 옛 판에서 올라온 것처럼
+      return F.id;
+    });
+    await p.reload(); await maint();
+    const b = await p.evaluate(async id => { const L = await kuhSafeList(); return { moved: mtStoreList().some(m => m.id === id), safe: L[0] && L[0].why, n: L[0] && L[0].n }; }, id);
+    ok(b.moved, '예전 공용 보관함(mtStore)의 비행을 kuhStore 로 옮겨 온다');
+    ok(b.safe === 'update', `판이 바뀐 첫 실행에 🛟 자동 보관본 — ${JSON.stringify(b)}`);
+    // 🛟 되살리기 — 추세 · 호기 목록을 지운 뒤 보관본으로
+    const r = await p.evaluate(async () => {
+      const L = await kuhSafeList(), at = L[0].at, n0 = mtTrendAll().length;
+      mtTrendClear(); lsSetJson('mtFleet', {});
+      self.uiConfirm = async () => true;
+      await mtRpClick(null, 'sf:' + at);
+      return { n0, n: mtTrendAll().length, fleet: mtFleet().list.includes('OLD9'), before: (await kuhSafeList())[0].why };
+    });
+    ok(r.n0 > 0 && r.n === r.n0 && r.fleet && r.before === 'restore', `🛟 되살리기 — 엔진 추세 ${r.n}/${r.n0} · 호기 목록 · 되살리기 전 상태도 담음 ${JSON.stringify(r)}`);
+    // 비행마다 보는 탭에는 날짜 · 엔진 추세에는 없음
+    const d = await p.evaluate(async id => { await mtStoreOpen([id]); const got = {};
+      for (const t of ['ex', 'tr']) { _mt.tab = t; _mtRender(); const e = document.querySelector('#mt-body .mt-fday'); got[t] = e ? e.textContent : ''; }
+      return got; }, id);
+    ok(d.ex.includes('2026-10-05') && !d.tr, `고른 비행의 날짜 — 한계 · 초과 탭 '${d.ex.trim()}' · 엔진 추세 탭에는 없음`);
     ok(!p.errs.length, `페이지 오류 없음 ${p.errs.join(' | ')}`);
     await p.close();
   }

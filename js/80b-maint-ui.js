@@ -8,6 +8,8 @@
 //   대화 상자(uiAlert 등)는 시작 화면 덮개 아래에 뜨므로 쓰지 않고 아래 알림 줄(mt-msg)에 적는다.
 (() => {   // 관리 10 — 이 파일 안에서만 쓰는 이름은 이 안에 둔다(전역 이름 줄이기 · tools/scope-wrap.mjs) · 바깥에서 쓰는 이름만 맨 끝에서 내놓는다
   appStyleAdd('maint', String.raw`
+#mt-wrap .mt-fday { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 10px; padding: 6px 12px; border: 1px solid #2f4a62; border-left: 4px solid #5ec8ff; border-radius: 6px; background: #0f1b26; color: #cfe6f5; }
+#mt-wrap .mt-fday b { color: #fff; font-size: 1.08em; }
 #mt-wrap { display: none; outline: none; position: fixed; inset: 0; z-index: 2147483200; flex-direction: column; background: #070b10; color: #dfe8f0;
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', sans-serif; }
 #mt-wrap .mt-top { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 12px; background: #0e1620; border-bottom: 1px solid #263646; }
@@ -281,8 +283,15 @@
     }
     const F = _mtF();
     if (!F && !MT_NOF.has(_mt.tab)) { b.innerHTML = mtArDropHtml() + _mtDropHtml(); return; }   // 저장한 비행이 있으면 위에 📅(80j)
-    b.innerHTML = MT_PAGE[_mt.tab].html(F);
+    b.innerHTML = (F && (!MT_NOF.has(_mt.tab) || _mt.tab === 'ev') ? _mtDayHtml(F) : '') + MT_PAGE[_mt.tab].html(F);
     _mtDraw();
+  }
+  // (KUH-1CG 저장소) 비행마다 보는 탭 위에 고른 비행의 날짜 — 엔진 추세 · 기록 조회처럼 여러 비행을 모아 보는 탭에는 두지 않는다
+  function _mtDayHtml(F) {
+    const P = F.H.pts, t0 = P[0].t, t1 = P[P.length - 1].t, hm = t => new Date(t + 9 * 3600e3).toISOString().slice(11, 16);
+    const day = F.day || new Date(t0 + 9 * 3600e3).toISOString().slice(0, 10), wd = '일월화수목금토'[new Date(day + 'T00:00:00Z').getUTCDay()];
+    const same = _mt.F.filter(f => f.day === F.day && f.tail === F.tail), k = same.indexOf(F) + 1, min = Math.round((t1 - t0) / 60000);
+    return `<div class="mt-fday">📅 <b>${escHtml(day)} (${wd})</b><span>${hm(t0)} ~ ${hm(t1)} KST · ${min}분</span><span>${escHtml(F.tail || '')}</span>${F.H.session != null ? `<span>세션 #${escHtml(String(F.H.session))}</span>` : ''}${same.length > 1 ? `<span class="mt-dim">이 날 열어 둔 비행 ${k}/${same.length}</span>` : ''}</div>`;
   }
   function _mtDraw() { const pg = MT_PAGE[_mt.tab], F = _mtF(); if (pg && pg.draw && _mtWin.isOpen()) pg.draw(F); }
   function _mtDropHtml() {

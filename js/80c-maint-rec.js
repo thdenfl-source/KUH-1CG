@@ -32,9 +32,10 @@
   async function _mtRecSub(dir, sub, create) { let d = dir; for (const n of sub) d = await d.getDirectoryHandle(n, { create }); return d; }
 
   // ── 폴더 손잡이(IndexedDB) — v 를 주지 않으면 읽기 · null 이면 지우기 ──
-  function _mtRecKv(k, v) {
+  //   (KUH-1CG 저장소) 'kuhRec' — shinesong 과 나눈다 · 처음 한 번 옛 'mtRec' 의 폴더 손잡이를 옮긴다(mtRecInit)
+  function _mtRecKv(k, v, db = 'kuhRec') {
     return new Promise(ok => {
-      let q; try { q = indexedDB.open('mtRec', 1); } catch (e) { _swallow(e); ok(null); return; }
+      let q; try { q = indexedDB.open(db, 1); } catch (e) { _swallow(e); ok(null); return; }
       q.onupgradeneeded = () => q.result.createObjectStore('kv');
       q.onerror = () => ok(null); q.onblocked = () => ok(null);
       q.onsuccess = () => {
@@ -56,7 +57,9 @@
   //   (못 물으면 📅 기록 조회 · 📉 엔진 추세에 🔓 폴더 열기 — 이 기기 보관함은 허용 없이 늘 읽힌다)
   async function mtRecInit() {
     if (_mtRec.tried || !mtRecCanDir()) return; _mtRec.tried = true;
-    const h = await _mtRecKv('dir'); if (!h || h.kind !== 'directory' || _mtRec.dir) return;
+    let h = await _mtRecKv('dir');
+    if (!h && !lsGet('kuh.recMoved')) { h = await _mtRecKv('dir', undefined, 'mtRec'); if (h) await _mtRecKv('dir', h); lsSet('kuh.recMoved', '1'); }
+    if (!h || h.kind !== 'directory' || _mtRec.dir) return;
     const act = !!(navigator.userActivation && navigator.userActivation.isActive);
     _mtRec.dir = h; _mtRec.perm = await _mtRecPerm(h, act);
     if (_mtRec.perm === 'granted') await mtRecRead(); else if (_mtWin.isOpen() && (_mt.tab === 'tr' || _mt.tab === 'ar')) _mtBody();
