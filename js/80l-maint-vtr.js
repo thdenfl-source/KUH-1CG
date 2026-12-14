@@ -105,9 +105,10 @@
       <div class="mt-note">HUMS 폴더째(zip — RTBACI · TRNACI · ENGACI.HSD 포함) 열면 비행마다 진동 요약이 저절로 저장되고, 쌓인 비행으로 센서 24개의 변화를 이 탭에서 봅니다.
         ${tails.length ? `진동 자료가 있는 호기: ${tails.map(escHtml).join(' · ')}` : ''}</div></div>`;
     }
-    if (!D.sens.some(s => s.a === _vt.sens && s.its.length)) { const w = D.sens.filter(s => s.its.length).sort((x, y) => _vtWorse(x, y))[0]; _vt.sens = w ? w.a : 0; }
+    const sideB = _mt.cmp && _mt.cmpPair && _mt.trTail !== _mt.cmpPair[0];   // ⇆ 2분할 오른쪽 — 고른 센서 · 항목은 왼쪽을 따른다
+    if (!sideB && !D.sens.some(s => s.a === _vt.sens && s.its.length)) { const w = D.sens.filter(s => s.its.length).sort((x, y) => _vtWorse(x, y))[0]; _vt.sens = w ? w.a : 0; }
     const S = D.sens.find(s => s.a === _vt.sens);
-    if (S && !S.its.some(it => it.k === _vt.item)) _vt.item = '';
+    if (S && !sideB && !S.its.some(it => it.k === _vt.item)) _vt.item = '';
     const ctl = `<div class="mt-card wide"><div class="vt-ctl">
       <label>기체 <select data-mtvt="tail">${tails.map(t => `<option ${t === tail ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}</select></label>
       <label>체제 <select data-mtvt="reg">${(D.regs.length ? D.regs : [4]).map(r => `<option value="${r}" ${r === D.reg ? 'selected' : ''}>${escHtml(MV_REG[r] || String(r))}</option>`).join('')}</select></label>
@@ -151,6 +152,10 @@
     const its = S.its.slice().sort((x, y) => _mvName(x.k).localeCompare(_mvName(y.k), 'ko')), col = new Map(its.map((it, i) => [it.k, VT_COL[i % VT_COL.length]]));
     const rel = _vt.mode === 'r', val = (it, v) => (rel ? (it.base > 0 ? v / it.base * 100 : NaN) : v), sel = its.find(it => it.k === _vt.item), shown = sel && !rel ? [sel] : its;
     const all = shown.flatMap(it => it.v.map(v => val(it, v))).filter(Number.isFinite);
+    // ⇆ 2분할 — 다른 쪽 호기의 같은 센서 · 항목 값도 세로 눈금에 넣는다(두 쪽 같은 눈금)
+    const ext = _mt.cmp && _mt.cmpPair && document.querySelector('#mt-body .mt-cmp') ? _mt.cmpPair.filter(t => t !== _mt.trTail) : [];
+    ext.forEach(t => { const S2 = _mtWithTail(t, _vtData).sens.find(x => x.a === _vt.sens); if (!S2) return;
+      S2.its.filter(it => !(sel && !rel) || it.k === sel.k).forEach(it => it.v.forEach(v => { const y = val(it, v); if (Number.isFinite(y)) all.push(y); })); });
     g.fillStyle = '#0a1016'; g.fillRect(0, 0, W, H); g.font = `${10 * d}px sans-serif`;
     if (!all.length) { g.fillStyle = '#8fa6b6'; g.fillText('값이 없습니다', 40 * d, H / 2); return; }
     const n = D.rows.length, lim = sel ? _mvLimOf(sel.k, mtLim()) : 0;

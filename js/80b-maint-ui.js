@@ -10,6 +10,14 @@
   appStyleAdd('maint', String.raw`
 #mt-wrap .mt-fday { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 10px; padding: 6px 12px; border: 1px solid #2f4a62; border-left: 4px solid #5ec8ff; border-radius: 6px; background: #0f1b26; color: #cfe6f5; }
 #mt-wrap .mt-fday b { color: #fff; font-size: 1.08em; }
+#mt-wrap .mt-cmpbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 8px; }
+#mt-wrap .mt-cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+#mt-wrap .mt-cmp-p { min-width: 0; border: 1px solid #2f4a62; border-top: 3px solid #5ec8ff; border-radius: 8px; padding: 8px; }
+#mt-wrap .mt-cmp-p[data-side="b"] { border-color: #5a4a2a; border-top-color: #ffb000; }
+#mt-wrap .mt-cmp-h { font-size: 1.15em; margin: 0 0 6px; color: #cfe6f5; }
+#mt-wrap .mt-cmp-p label:has(> select[data-mtsel="tail"]), #mt-wrap .mt-cmp-p label:has(> select[data-mtvt="tail"]) { display: none; }
+#mt-wrap .mt-cmp-p .vt-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+@media (max-width: 900px) { #mt-wrap .mt-cmp { grid-template-columns: minmax(0, 1fr); } }
 #mt-wrap { display: none; outline: none; position: fixed; inset: 0; z-index: 2147483200; flex-direction: column; background: #070b10; color: #dfe8f0;
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', sans-serif; }
 #mt-wrap .mt-top { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 12px; background: #0e1620; border-bottom: 1px solid #263646; }
@@ -283,8 +291,47 @@
     }
     const F = _mtF();
     if (!F && !MT_NOF.has(_mt.tab)) { b.innerHTML = mtArDropHtml() + _mtDropHtml(); return; }   // 저장한 비행이 있으면 위에 📅(80j)
-    b.innerHTML = (F && (!MT_NOF.has(_mt.tab) || _mt.tab === 'ev') ? _mtDayHtml(F) : '') + MT_PAGE[_mt.tab].html(F);
+    if (_mt.cmp && MT_CMP.has(_mt.tab)) { _mtCmpBody(b, F); return; }
+    b.innerHTML = (F && (!MT_NOF.has(_mt.tab) || _mt.tab === 'ev') ? _mtDayHtml(F) : '') + (MT_CMP.has(_mt.tab) ? _mtCmpBarHtml() : '') + MT_PAGE[_mt.tab].html(F);
     _mtDraw();
+  }
+  // ── (KUH-1CG 저장소) ⇆ 2분할 비교 — 추세 탭(📉 엔진 · 📊 진동)을 좌우로 나눠 두 호기를 나란히 ──
+  //   탭 그리기는 _mt.trTail(호기)을 읽으므로 쪽마다 잠깐 바꿔 그린다(_mtWithTail) · 같은 id 가 둘이 되지 않게 쪽 머리(a~ · b~)를 붙이고
+  //   그릴 때만 그 쪽 것을 떼어 그린다 · 세로 눈금은 두 쪽 값을 모아 같게(_mt.cmpY — 엔진 추세 · 진동 추세는 80l 이 스스로)
+  const MT_CMP = new Set(['tr', 'vt']);
+  function _mtCmpTails() { const T = new Set(mtFleet().list); mtTrendAll().forEach(x => { if (x.tail) T.add(x.tail); }); return [...T]; }
+  function _mtWithTail(t, fn) { const a = _mt.trTail, bd = _mt.trBand; _mt.trTail = t; try { return fn(); } finally { _mt.trTail = a; if (t !== a) _mt.trBand = bd; } }
+  function _mtCmpBarHtml() {
+    if (!_mt.cmp) return '<div class="mt-cmpbar"><button type="button" class="mt-btn" data-mt="cmp:on" title="화면을 좌우로 나눠 두 호기의 추세를 나란히 봅니다">⇆ 2분할 — 두 호기 비교</button></div>';
+    const T = _mtCmpTails(), opt = v => T.map(t => `<option ${t === v ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+    return `<div class="mt-cmpbar"><b>⇆ 2분할 비교</b><label>◀ 왼쪽 <select data-mtcmp="a">${opt(_mt.cmpPair[0])}</select></label><label>오른쪽 ▶ <select data-mtcmp="b">${opt(_mt.cmpPair[1])}</select></label>
+      <span class="mt-dim">두 쪽은 같은 세로 눈금 · 고른 센서 · 항목 · 체제 · 기간도 함께 바뀝니다</span><span class="mt-sp"></span><button type="button" class="mt-btn" data-mt="cmp:off">✕ 2분할 끝내기</button></div>`;
+  }
+  function _mtCmpBody(b, F) {
+    const pg = MT_PAGE[_mt.tab], T = _mtCmpTails(), has = t => mtTrendAll().some(x => x.tail === t);
+    const A = T.includes(_mt.trTail) ? _mt.trTail : mtTl();
+    if (!T.includes(_mt.cmpTail) || _mt.cmpTail === A) _mt.cmpTail = T.find(t => t !== A && has(t)) || T.find(t => t !== A) || A;
+    _mt.trTail = A; _mt.cmpPair = [A, _mt.cmpTail];
+    const side = (k, t) => `<div class="mt-cmp-p" data-side="${k}"><div class="mt-cmp-h">${k === 'a' ? '◀' : '▶'} <b>${escHtml(t)}</b></div>${_mtWithTail(t, () => pg.html(F))}</div>`;
+    b.innerHTML = _mtCmpBarHtml() + `<div class="mt-cmp">${side('a', A)}${side('b', _mt.cmpTail)}</div>`;
+    ['a', 'b'].forEach(k => b.querySelectorAll(`.mt-cmp-p[data-side="${k}"] [id]`).forEach(e => { e.id = k + '~' + e.id; }));
+    _mtDraw();
+  }
+  function _mtCmpDraw(pg, F) {
+    const b = document.getElementById('mt-body'); if (!b) return;
+    _mt.cmpY = {};
+    if (_mt.tab === 'tr') {   // 엔진 추세 — 칸마다 두 호기 값의 범위를 모은다
+      const L = mtLim();
+      _mt.cmpPair.forEach(t => _mtWithTail(t, () => { const { rows } = _mtTrSel(), bd = _mt.trBand;
+        MT_TR.forEach(([k, , , f]) => rows.forEach(r => f(r, bd, L).forEach(x => { if (Number.isFinite(x)) { const y = _mt.cmpY[k] || (_mt.cmpY[k] = [x, x]); y[0] = Math.min(y[0], x); y[1] = Math.max(y[1], x); } }))); }));
+    }
+    try {
+      ['a', 'b'].forEach((k, i) => {
+        const pre = k + '~', els = [...b.querySelectorAll(`.mt-cmp-p[data-side="${k}"] [id]`)].filter(e => e.id.startsWith(pre));
+        els.forEach(e => { e.id = e.id.slice(pre.length); });
+        try { _mtWithTail(_mt.cmpPair[i], () => pg.draw(F)); } finally { els.forEach(e => { e.id = pre + e.id; }); }
+      });
+    } finally { _mt.cmpY = null; }
   }
   // (KUH-1CG 저장소) 비행마다 보는 탭 위에 고른 비행의 날짜 — 엔진 추세 · 기록 조회처럼 여러 비행을 모아 보는 탭에는 두지 않는다
   function _mtDayHtml(F) {
@@ -293,7 +340,10 @@
     const same = _mt.F.filter(f => f.day === F.day && f.tail === F.tail), k = same.indexOf(F) + 1, min = Math.round((t1 - t0) / 60000);
     return `<div class="mt-fday">📅 <b>${escHtml(day)} (${wd})</b><span>${hm(t0)} ~ ${hm(t1)} KST · ${min}분</span><span>${escHtml(F.tail || '')}</span>${F.H.session != null ? `<span>세션 #${escHtml(String(F.H.session))}</span>` : ''}${same.length > 1 ? `<span class="mt-dim">이 날 열어 둔 비행 ${k}/${same.length}</span>` : ''}</div>`;
   }
-  function _mtDraw() { const pg = MT_PAGE[_mt.tab], F = _mtF(); if (pg && pg.draw && _mtWin.isOpen()) pg.draw(F); }
+  function _mtDraw() {
+    const pg = MT_PAGE[_mt.tab], F = _mtF(); if (!pg || !pg.draw || !_mtWin.isOpen()) return;
+    if (_mt.cmp && MT_CMP.has(_mt.tab) && _mt.cmpPair && document.querySelector('#mt-body .mt-cmp')) _mtCmpDraw(pg, F); else pg.draw(F);   // ⇆ 2분할(KUH-1CG 저장소)
+  }
   function _mtDropHtml() {
     return `<div class="mt-drop" data-mt="open"><b>📂 HUMS 자료를 여세요</b>
       HUMS 폴더를 묶은 <b style="display:inline;font-size:inherit">zip</b>, 또는 <b style="display:inline;font-size:inherit">MFLIT.HSD</b>(+ INDEX.INX · IDENT.HSD)를 여기에 끌어 놓거나 눌러 고릅니다.<br>
@@ -319,6 +369,7 @@
     if (k === 'tl-') { mtTlDel(b); return; }
     if (k === 'tl~') { const i = _mtWin.el().querySelector('[data-mtin="tl"]'); mtTlRen(i && i.value, b); return; }
     if (k === 'snap') { mtSnap(); return; }
+    if (k === 'cmp:on' || k === 'cmp:off') { _mt.cmp = k === 'cmp:on'; _mtBody(); return; }   // ⇆ 2분할 비교(KUH-1CG 저장소)
     if (k === 'share') { mtSnapShare(); return; }
     const [a, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
     const F = _mtF();
@@ -362,7 +413,8 @@
       else if (t.dataset.mtsel === 'tail') { _mt.trTail = t.value; _mtBody(); }
       else if (t.dataset.mtsel === 'band') { _mt.trBand = +t.value; _mtBody(); }
       else if (t.dataset.mtsel === 'vb') mtVibPick(t.value);
-      else if (t.dataset.mtvt) mtVtSet(t.dataset.mtvt, t.value, t);   // 📊 진동 추세 — 80l-maint-vtr.js
+      else if (t.dataset.mtvt) mtVtSet(t.dataset.mtvt, t.value, t);
+      else if (t.dataset.mtcmp) { if (t.dataset.mtcmp === 'a') _mt.trTail = t.value; else _mt.cmpTail = t.value; _mtBody(); }   // ⇆ 2분할 호기   // 📊 진동 추세 — 80l-maint-vtr.js
       else if (t.dataset.mthr) mtHrSet(t.dataset.mthr, t.value);
       else if (t.dataset.mtrtb) mtRtbSet(t.dataset.mtrtb, t.value);   // 🎯 트랙 · 밸런스 도우미 — 80d-maint-vib.js
       else if (t.dataset.mtev) mtEvSet(t.dataset.mtev, t.value);      // 🎓 평가 채점표 · 조종사 — 80g-maint-train.js
@@ -797,6 +849,7 @@
       let mn = Infinity, mx = -Infinity; V.forEach(v => v.forEach(x => { if (Number.isFinite(x)) { mn = Math.min(mn, x); mx = Math.max(mx, x); } }));
       g.fillStyle = '#0a1016'; g.fillRect(0, 0, W, H);
       if (!Number.isFinite(mn)) { g.fillStyle = '#8fa6b6'; g.font = `${11 * d}px sans-serif`; g.fillText('이 띠의 값이 없습니다', pl, H / 2); return; }
+      const cy = _mt.cmpY && _mt.cmpY[k]; if (cy) { mn = Math.min(mn, cy[0]); mx = Math.max(mx, cy[1]); }   // ⇆ 2분할 — 두 호기 같은 눈금(KUH-1CG 저장소)
       if (mx - mn < 1) { mx += 1; mn -= 1; } const pad = (mx - mn) * 0.12; mn -= pad; mx += pad;
       const X = i => rows.length < 2 ? (pl + pr) / 2 : pl + i / (rows.length - 1) * (pr - pl), Y = v => pb - (v - mn) / (mx - mn) * (pb - pt);
       g.fillStyle = '#8fa6b6'; g.font = `${10 * d}px sans-serif`; g.textAlign = 'right'; g.textBaseline = 'middle';
@@ -835,5 +888,5 @@
     <div class="mt-note">바꾼 값은 이 기기에만 남고(주황 테두리), 바꾸면 열어 둔 비행을 모두 다시 분석합니다. 엔진 한계 기본값은 앱 안의 한 곳(교범 FLM MGB 표 · FADEC · PIP EXCEEDANCE)에서 가져옵니다 —
       NG · NP 한계는 교범에 수치가 없어 시뮬레이터 값이고, 비행 품질 기준은 교관 평가를 위한 기본값입니다. 부대 기준에 맞춰 고쳐 쓰세요.</div></div>`;
   }
-  Object.assign(self, { MT_FLEET_KEY, mtFleet, mtTl, mtTlGo, mtTlAdd, mtTlDel, mtTlRen, MT_TABS, MT_C1, MT_C2, MT_NOF, _mt, _mtWin, mtShow, mtClose, mtKey, _mtSay, _mtF, _mtHms, _mtMs, _mtR, _mtLvHtml, _mtScHtml, _mtPick, _mtLoad, _mtAdd, MT_FLIGHTS_MAX, _mtReanalyze, _mtRender, _mtBody, _mtClick, mtFont, _mtGo, _mtIdx, MT_LANES, _mtTsLanes, MT_PAGE, MT_TR });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { MT_FLEET_KEY, mtFleet, mtTl, mtTlGo, mtTlAdd, mtTlDel, mtTlRen, MT_TABS, MT_C1, MT_C2, MT_NOF, _mt, _mtWin, mtShow, mtClose, mtKey, _mtSay, _mtF, _mtHms, _mtMs, _mtR, _mtLvHtml, _mtScHtml, _mtPick, _mtLoad, _mtAdd, MT_FLIGHTS_MAX, _mtReanalyze, _mtRender, _mtBody, _mtClick, mtFont, _mtGo, _mtIdx, _mtWithTail, MT_LANES, _mtTsLanes, MT_PAGE, MT_TR });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();

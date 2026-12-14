@@ -10,7 +10,7 @@ function vibFakeSums(base, n = 30, rise = 6) {
       cp: { a: { 100: [1, 3.1, +(0.8 * j(i, 11)).toFixed(3), 0.5, 3.2], 139: [12, 3.0, +(0.9 * j(i, 12) * up).toFixed(3), 0.6, 3.1], 300: [1, +(0.4 * j(i, 13)).toFixed(3), 0.2] },
             g: { 139: [12, 3.0, +(0.7 * j(i, 14)).toFixed(3), 0.5, 3.0] } },
       en: { a: { 1: [+(1.1 * j(i, 15)).toFixed(3), 0.3, 0.2, 0.4, 0.1, 0.2], 2: [+(1.0 * j(i, 16)).toFixed(3), 0.3, 0.2, 0.4, 0.1, 0.2] } } };
-    out.push({ ...base, id: 'VIB' + i, t0: base.t0 - (n - i) * 2 * 864e5, vib });
+    out.push({ ...base, id: 'VIB' + (base.tail || '') + i, t0: base.t0 - (n - i) * 2 * 864e5, vib });
   }
   return out;
 }

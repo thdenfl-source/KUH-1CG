@@ -199,6 +199,22 @@ try {
       return { tiles, hot, day, chart: !!cv && cv.width > 0, sel: !!document.querySelector('#mt-body tr.vt-on') };
     });
     ok(v.tiles === 24 && v.hot.join() === '12 TRDS 3' && !v.day && v.chart && v.sel, `📊 진동 추세 — 센서 24개 · 오르는 센서 ${v.hot.join()} · 그림 · 항목 고르기 ${JSON.stringify(v)}`);
+    // ⇆ 2분할 — 두 호기 나란히(진동 추세 · 엔진 추세) · 같은 세로 눈금 · 오른쪽은 고른 센서를 바꾸지 않는다
+    const c = await p.evaluate(async () => {
+      const t0 = mtTl(), t1 = t0 + ' X';
+      mtTrendPutAll(vibFakeSums({ ...mtTrendAll()[0], tail: t1 }, 20, 0));
+      document.querySelector('#mt-body [data-mt="cmp:on"]').click();
+      const sel = document.querySelector('#mt-body select[data-mtcmp="b"]'); sel.value = t1; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(r => requestAnimationFrame(r));
+      const panes = [...document.querySelectorAll('#mt-body .mt-cmp-p')], cv = ['a~vt-chart', 'b~vt-chart'].map(i => document.getElementById(i));
+      const out = { panes: panes.length, heads: panes.map(e => e.querySelector('h3, .mt-cmp-h')?.textContent.trim() || ''), cv: cv.map(e => !!e && e.width > 0), tail: mtTl() === t0 };
+      _mt.tab = 'tr'; _mtRender(); await new Promise(r => requestAnimationFrame(r));
+      out.tr = document.querySelectorAll('#mt-body .mt-cmp-p').length;
+      document.querySelector('#mt-body [data-mt="cmp:off"]').click();
+      out.off = !document.querySelector('#mt-body .mt-cmp');
+      return out;
+    });
+    ok(c.panes === 2 && c.cv.every(Boolean) && c.tail && c.tr === 2 && c.off, `⇆ 2분할 비교 — 두 쪽 · 그림 둘 · 엔진 추세도 · 끄기 ${JSON.stringify(c)}`);
     ok(!p.errs.length, `페이지 오류 없음 ${p.errs.join(' | ')}`);
     await p.close();
   }
