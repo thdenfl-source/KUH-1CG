@@ -1,0 +1,13 @@
+{
+  "name": "kuh-1cg-hums",
+  "private": true,
+  "description": "흰수리 KUH-1CG 정비 관리 — HUMS 분석(MAINTENANCE) · HUMS 재생 조종석(Cockpit Mode). 빌드 없는 정적 사이트(GitHub Pages) — 이 package.json 은 검사용 개발 의존성만 담는다.",
+  "scripts": {
+    "test": "node tests/smoke.mjs",
+    "check": "node tools/gen-core.mjs --check",
+    "bump": "node tools/bump-cache.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.47.0"
+  }
+}

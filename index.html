@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta name="app-ver" content="1013">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KUH-1CG HUMS">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" sizes="192x192" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>KUH-1CG HUMS</title>
+<!-- 외부 라이브러리는 저장소 사본을 쓴다(vendor/README.md).
+     CDN 을 쓰면 한 번이라도 못 받는 순간 앱이 통째로 죽는다 — 비행 중에는
+     그럴 여지를 두지 않는다. -->
+<!-- 패널 새 창(다중 모니터) — 라이브러리가 거는 이벤트까지 받아 적어야 하므로 맨 먼저 -->
+<script src="js/00-edition.js?v=1651052737d0"></script>
+<script src="js/00-aircraft.js?v=3f9127cdb020"></script>
+<script src="js/00-params.js?v=818faed1febd"></script>
+<script src="js/00-sched.js?v=f753ca819bbd"></script>
+<script src="js/00-popout.js?v=d7075d40b84b"></script>
+<link rel="stylesheet" href="vendor/leaflet.css"/>
+<script src="vendor/leaflet.js"></script>
+<link rel="stylesheet" href="vendor/maplibre-gl.css"/>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="js/00-style.js?v=b0bc58b8d77d"></script>
+<script src="js/00-style-a.js?v=5950cf0312d8"></script>
+<script src="js/00-style-b.js?v=b3e2505ef387"></script>
+<script src="js/00-style-c.js?v=8dae02fa2e1f"></script>
+</head>
+<body>
+<!-- 시작 잠금 — 비밀번호를 넣어야 시뮬을 쓸 수 있다(js/00-gate.js). 다른 무엇보다 먼저 덮는다 -->
+<div id="gate-overlay">
+  <form id="gate-box" autocomplete="off">
+    <div class="gate-title">KUH-1CG HUMS</div>
+    <div class="gate-sub">비밀번호를 입력하세요</div>
+    <input id="gate-pw" type="password" autocomplete="current-password" spellcheck="false"
+           aria-label="비밀번호" placeholder="비밀번호">
+    <button type="submit" id="gate-ok">확인</button>
+    <div id="gate-msg" role="alert"></div>
+    <!-- 💡 건의사항 — 누구나 프로그램 개선 의견을 적어 보내고, 관리자는 관리자 비밀번호로 모아 읽는다(js/73-feedback.js) -->
+    <button type="button" id="gate-fb" class="gate-fb-btn">💡 건의사항 <span>프로그램 개선 의견 보내기</span></button>
+    <!-- 지원 기종 카드(비밀번호 화면 아래 · 옆모습 그림 js/00-gate-art.js) — 00-gate.js 가 아래 #gate-ac 단추를 보고 만든다.
+         미리 눌러 두면 비밀번호 뒤 화면 고르기에 그 기종이 골라져 있다. 화면 고르기 단계에서는 숨는다 -->
+    <div id="gate-fleet" role="group" aria-label="지원 기종"></div>
+    <!-- 비밀번호가 맞으면 고르기 — Cockpit Mode(3D 조종석으로 바로) · 🔧 MAINTENANCE(HUMS 분석) -->
+    <div id="gate-mode">
+      <!-- 기종 — KUH-1CG 흰수리 하나뿐(내부 이름 aw189 · 00-aircraft.js) — 고를 것이 없어 숨긴다(00-gate.js · 🔧 MAINTENANCE 가 이 단추에서 기종을 읽는다) -->
+      <div id="gate-ac" style="display:none">
+        <button type="button" class="gate-ac-btn" data-ac="aw189"><b>KUH-1CG</b><span>흰수리 · 쌍발 · GLASS Cockpit</span></button>
+      </div>
+      <div class="gate-sub">흰수리 KUH-1CG — 고르세요</div>
+      <button type="button" class="gate-mode-btn" id="gate-mode-cockpit" data-mode="cockpit"><b>Cockpit Mode — HUMS 재생</b><span>3D 조종석 — HUMS 기록을 열면 그 비행의 자세 · 속도 · 고도 · 엔진 값대로 PFD · MFD · 엔진 계기가 움직입니다(조종은 하지 않습니다)</span></button>
+      <!-- 🔧 HUMS 분석(MAINTENANCE) — 비행과 따로 도는 HUMS 데이터 분석 프로그램 하나 · 한 줄 가득 가로로(위에서 고른 기종 · js/28b-hums.js maintOpen → 80-maint · 80b-maint-ui) -->
+      <div class="gate-sub gate-sub-maint">HUMS 분석</div>
+      <button type="button" class="gate-maint-btn" id="gate-maint"><b>🔧 MAINTENANCE</b><span>한계 초과 · TQ 분할 · 접근 · 제자리 점수 · 연료 · 진동 · 비행시간 관리 · 엔진 추세 (비행과 따로)</span></button>
+      <!-- (TEAM WORK 는 시작 화면에서 고르지 않는다 — 📱 기기 분리로 창을 기기마다 나눠 볼 수 있어서. 방 · 인터콤 · 좌표 전송은 🧰 도구 → 👥 TEAM WORK) -->
+    </div>
+  </form>
+</div>
+<script src="js/00-gate-art.js?v=b66f54b6a03a"></script>
+<script src="js/00-gate.js?v=6fb3713fcfe5"></script>
+<!-- ── 단일화면 선택 바 (기본 숨김) ── -->
+<!-- ── ❓ 도움말 창(js/31-help.js) — 📖 사용 안내 · ❓ 단추와 기능 · 🧭 처음 안내 · 🆕 새 기능 탭. 열 때 그린다
+     (사용 안내 글은 js/31b-help-guide.js — 그 탭을 열 때 읽는다). 처음 켜면 한 번 사용 안내(다시 보지 않기 · HELP_VERSION) ── -->
+<div id="help-overlay" style="display:none;"></div>
+
+<!-- 화면 터치 잠금 오버레이 — 모든 터치를 흡수하고, 길게 눌러야 해제 -->
+<div id="lock-overlay">
+  <div id="lock-badge">🔒 화면 잠금</div>
+  <div id="lock-unlock">
+    <div id="lock-unlock-fill"></div>
+    <span id="lock-unlock-txt">길게 눌러 해제</span>
+  </div>
+</div>
+<div id="solo-bar" style="display:none;">
+  <button data-act="setSolo" data-arg='["pfd"]'>PFD</button>
+  <button data-act="setSolo" data-arg='["map"]'>MAP</button>
+  <button data-act="setSolo" data-arg='["plan"]'>PLAN</button>
+  <button data-act="setSolo" data-arg='["cdu"]'>CDU</button>
+  <button class="solo-exit" data-act="exitSolo" title="분할화면으로 돌아가기">✕</button>
+</div>
+<!-- 전체화면(solo)에서 하단 푸터가 없는 화면(MAP/PFD)용 분할복귀 버튼 -->
+<button id="solo-half-btn" data-act="exitSolo" title="분할화면으로 돌아가기">✥ HALF</button>
+<div id="app">
+
+  <!-- ── LEFT PANEL (PFD / MAP) ── -->
+  <div id="left-panel">
+    <div id="left-tabs">
+      <button class="page-tab active" data-sel="pfd" data-short="PFD" data-act="selectPanel" data-arg='["left", "pfd"]'>PFD</button>
+      <button class="page-tab" data-sel="sysp" data-short="SYS" data-act="selectPanel" data-arg='["left", "sysp"]' title="SYSTEM — MFD 계통 화면을 이 창에(PFD 탭으로 돌아온다)">SYSTEM</button>
+      <button class="page-tab tab-act split-tab" data-short="⛶" id="pfd-solo-btn" data-act="pfdSolo" title="PFD 단독 — PFD 만 화면 가득(한 번 더 누르면 원래 배치)">⛶ PFD 단독</button>
+      <button class="page-tab tab-act split-tab" data-short="⛶" id="m3d-solo-btn" data-act="panelSolo" data-arg='["m3d"]' title="3D 단독 — 3D 지도를 화면 가득, PFD(계기만)를 왼쪽 위에 겹쳐(한 번 더 누르면 원래 배치)">⛶ 3D 단독</button>
+      <button class="page-tab tab-act split-tab" data-short="⿲" id="split-toggle" data-act="cycleSplit" title="분할 바꾸기 — 2 → 3 → 4 분할">⿲ 3분할</button>
+      <button class="page-tab tab-act simlay-tab" data-short="⊞" id="simlay-open-btn" data-act="simLayoutShow" title="창 배치 — 화면(PFD · 3D · MAP · CDU · UPPER · LOWER · SYSTEM)마다 새 창으로 따로 띄운다(SIM Mode)">⊞ 창 배치</button>
+      <button class="page-tab tab-act po-btn" data-short="⧉" data-act="popoutToggle" data-arg='["left"]' title="이 패널을 새 창으로 띄운다(다중 모니터에 따로 배치)">⧉ POP UP</button>
+    </div>
+    <div id="pfd-wrap">
+    <canvas id="pfd"></canvas>
+    <div class="ctrl-bar">
+
+      <!-- 1행(IAS · HDG · CRS · VS · ALT · CRHT · HHT · TDOWN · T/D to H)은 없앴다 — 같은 기능이 FCP SIMPLE 패널(07-sim.js)에 다 있고, 그 패널은 늘 보인다 -->
+
+      <!-- 2행: WDIR / WSPD / AP(OBS·NAV) / BRG / 스톱워치 / HOVER -->
+      <div class="ctrl-sub-row" style="border-top:1px solid #1e1e1e;">
+
+        <!-- WDIR · WSPD ▲▼ 는 FCP 패널의 WIND DIR · WIND SPD 노브로, AP 의 OBS 는 소프트키 OBS, NAV 는 FCP 패널 NAVD CPL 로 옮겼다 -->
+        <!-- 인터셉트 각도 버튼은 없앴다(NAV 인터셉트는 기본 45°) -->
+
+        <div class="ctrl-div"></div>
+
+        <!-- BRG1 · BRG2 · #1BDP · #2BDP 는 PFD 소프트키 PFD Settings → Bearing1 · Bearing2 로 옮겼다 -->
+        <!-- STOP WATCH 는 PFD 안(HSI 오른쪽 아래 — 메시지 시현창 · HOCAS 아래)으로 옮겼다(03-pfd.js drawStopwatch) -->
+
+        <!-- HOVER PAGE · HOVER POS 는 PFD 소프트키 Hover Display · Hover Position 으로 옮겼다 -->
+
+      </div><!-- end ctrl-sub-row 2 -->
+
+      <!-- 3행: NAV SOURCE / RNP -->
+      <div class="ctrl-sub-row" style="border-top:1px solid #1e1e1e;">
+
+        <div class="nav-src-group">
+          <!-- NAV SRC(FMS · NAV1 · NAV2)는 PFD 소프트키 Active NAV 로 옮겼다 — 여기는 RNP 만 -->
+          <div class="ctrl-lbl rnp-lbl">RNP</div>
+          <div class="rnp-btns">
+            <button class="rnp-btn" id="rnp-4" data-act="setRnp" data-arg='[4]'>4</button>
+            <button class="rnp-btn" id="rnp-2" data-act="setRnp" data-arg='[2]'>2</button>
+            <button class="rnp-btn active" id="rnp-1" data-act="setRnp" data-arg='[1]'>1</button>
+            <button class="rnp-btn" id="rnp-03" data-act="setRnp" data-arg='[0.3]'>0.3</button>
+          </div>
+        </div>
+
+        <div class="ctrl-div"></div>
+
+        <!-- 배속 — 홀딩 한 바퀴 4분, 절차 하나 20분을 실시간으로 기다리지 않게 -->
+        <!-- 2×2 로 접는다(옆의 SUSP 와 높이를 맞추기 위해서다) -->
+        <div class="simspd-group">
+          <div class="ctrl-lbl">SIM SPD</div>
+          <div class="simspd-grid">
+            <button class="simspd-btn active" id="simspd-1" data-act="setSimSpeed" data-arg='[1]' title="실시간">×1</button>
+            <button class="simspd-btn" id="simspd-2" data-act="setSimSpeed" data-arg='[2]' title="2배속">×2</button>
+            <button class="simspd-btn" id="simspd-4" data-act="setSimSpeed" data-arg='[4]' title="4배속">×4</button>
+            <button class="simspd-btn" id="simspd-8" data-act="setSimSpeed" data-arg='[8]' title="8배속">×8</button>
+          </div>
+        </div>
+
+        <!-- SUSP 는 PFD 소프트키 OBS 칸으로 옮겼다(넘어갈지 정할 자리에서 OBS → SUSP) -->
+
+        <div class="ctrl-div"></div>
+
+        <div class="trim-group" id="trim-group">
+          <div class="coll-group">
+            <div class="coll-lbl">COLLECTIVE<br>TRIM</div>
+            <div class="coll-btns">
+              <button class="coll-btn" id="coll-up" title="컬렉티브 업(상승)">▲</button>
+              <button class="coll-btn" id="coll-dn" title="컬렉티브 다운(강하)">▼</button>
+            </div>
+          </div>
+          <div class="trim-padgroup">
+            <div class="trim-lbl">4-WAY<br>TRIM</div>
+            <div class="trim-pad" id="trim-pad">
+              <button class="trim-cell tc-l"   id="trim-l"   data-trim-dir="L">◄</button>
+              <button class="trim-cell tc-fwd" id="trim-fwd" data-trim-dir="F">▲</button>
+              <button class="trim-cell tc-aft" id="trim-aft" data-trim-dir="A">▼</button>
+              <button class="trim-cell tc-r"   id="trim-r"   data-trim-dir="R">►</button>
+            </div>
+          </div>
+          <div class="ftr-col">
+          <button class="force-trim-btn" id="force-trim-btn" data-act="forceTrimBtn" title="Force Trim">FORCE<br>TRIM</button>
+          <!-- G/A — 복행: 컬렉티브·피치 GA → 25초(전진 20kt 넘으면 17초) 뒤 VS · IAS (14-simmode.js gaEngage) -->
+          <button class="ga-btn" id="ga-btn" data-act="gaEngage" title="G/A(복행) — 지금 고도 아래로 가지 않고 25초(전진 20kt 넘으면 17초)에 걸쳐 Vy 까지 점점 가속하며 1,000fpm(VS ▲▼ 로 300fpm 까지)으로 상승. 끝나면 VS · IAS. 롤 축은 그대로(HDG 는 조종사가 건다)">G/A</button>
+          </div>
+          <button class="gspd-btn" id="gspd-btn" data-act="toggleGspd" title="Ground Speed Hold">GSPD</button>
+          <div class="pedal-group">
+            <div class="pedal-lbl">ANTI-TORQUE<br>PEDAL</div>
+            <div class="pedal-btns">
+              <button class="pedal-btn" id="ped-l" title="좌 페달(기수 좌선회)">◄</button>
+              <button class="pedal-btn" id="ped-r" title="우 페달(기수 우선회)">►</button>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- end ctrl-sub-row 3 -->
+
+    </div>
+    </div><!-- end #pfd-wrap -->
+  </div><!-- end #left-panel -->
+
+  <!-- ── RIGHT PANEL (3 pages) ── -->
+  <div id="panel-divider"><div id="divider-grip"></div></div>
+
+  <!-- 3분할일 때만 보이는 중앙 패널 -->
+  <div id="mid-panel">
+    <div id="mid-tabs" class="panel-tabs">
+      <button class="page-tab" data-sel="cdu" data-short="CDU" data-act="selectPanel" data-arg='["mid", "cdu"]'>CDU</button>
+      <button class="page-tab" data-sel="map" data-short="MAP" data-act="selectPanel" data-arg='["mid", "map"]'>MAP</button>
+      <button class="page-tab" data-sel="ovhd" data-short="UPR" data-act="selectPanel" data-arg='["mid", "ovhd"]' title="UPPER CONSOLE — 상부 콘솔 스위치(시뮬레이터 연동 예정)">UPPER</button>
+      <button class="page-tab" data-sel="lcon" data-short="LWR" data-act="selectPanel" data-arg='["mid", "lcon"]' title="LOWER CONSOLE — 하부 콘솔(AHRS · AFCAU · FUEL · MPP · PARKING BRAKE 등)">LOWER</button>
+      <button class="page-tab" data-sel="sysp" data-short="SYS" data-act="selectPanel" data-arg='["mid", "sysp"]' title="SYSTEM — MFD 계통 화면(CDU 의 Aircraft Systems 버튼으로 화면을 고른다)">SYSTEM</button>
+      <button class="page-tab grip-tab" data-sel="grip" data-short="CTRL" data-act="selectPanel" data-arg='["mid", "grip"]' title="CONTROL — 컬렉티브 · 사이클릭(누르면 그대로 조작)">CONTROL</button>
+      <button class="page-tab msn-tab" data-sel="msn" data-short="VND" data-act="selectPanel" data-arg='["mid", "msn"]' title="Vendor — 흰수리 전탐석(EO/IR · SAR 레이더 · 서치라이트 · HCU · DVR)을 이 창에(조종석과 나란히 · 다른 모니터는 ⧉ POP UP)">Vendor</button>
+      <button class="page-tab tab-act ck-mode-tab" data-short="⛶" data-act="cockpitToggle" title="Cockpit Mode — 3D 조종석(3D 를 화면 가득 · 1인칭 조종석 시야 · MFD · 콘솔 · CDU). 한 번 더 누르면 원래 배치">⛶ Cockpit</button>
+      <button class="page-tab tab-act split-tab" data-short="⛶" id="map-solo-btn" data-act="panelSolo" data-arg='["map"]' title="MAP 단독 — 지도만 화면 가득(한 번 더 누르면 원래 배치)">⛶ MAP 단독</button>
+      <button class="page-tab tab-act po-btn" data-short="⧉" data-act="popoutToggle" data-arg='["mid"]' title="이 패널을 새 창으로 띄운다(다중 모니터에 따로 배치)">⧉ POP UP</button>
+    </div>
+  </div>
+  <div id="divider-2"><div id="divider-grip-2"></div></div>
+
+  <div id="right-panel">
+
+    <div id="page-tabs">
+      <button class="page-tab" data-sel="cdu" data-short="CDU" data-act="selectPanel" data-arg='["right", "cdu"]'>CDU</button>
+      <button class="page-tab active" data-sel="map" data-short="MAP" data-act="selectPanel" data-arg='["right", "map"]'>MAP</button>
+      <button class="page-tab" data-sel="ovhd" data-short="UPR" data-act="selectPanel" data-arg='["right", "ovhd"]' title="UPPER CONSOLE — 상부 콘솔 스위치(시뮬레이터 연동 예정)">UPPER</button>
+      <button class="page-tab" data-sel="lcon" data-short="LWR" data-act="selectPanel" data-arg='["right", "lcon"]' title="LOWER CONSOLE — 하부 콘솔(AHRS · AFCAU · FUEL · MPP · PARKING BRAKE 등)">LOWER</button>
+      <button class="page-tab" data-sel="sysp" data-short="SYS" data-act="selectPanel" data-arg='["right", "sysp"]' title="SYSTEM — MFD 계통 화면(CDU 의 Aircraft Systems 버튼으로 화면을 고른다)">SYSTEM</button>
+      <button class="page-tab grip-tab" data-sel="grip" data-short="CTRL" data-act="selectPanel" data-arg='["right", "grip"]' title="CONTROL — 컬렉티브 · 사이클릭(누르면 그대로 조작)">CONTROL</button>
+      <button class="page-tab msn-tab" data-sel="msn" data-short="VND" data-act="selectPanel" data-arg='["right", "msn"]' title="Vendor — 흰수리 전탐석(EO/IR · SAR 레이더 · 서치라이트 · HCU · DVR)을 이 창에(조종석과 나란히 · 다른 모니터는 ⧉ POP UP)">Vendor</button>
+      <button class="page-tab tab-act split-tab ck-mode-tab" data-short="⛶" id="m3d-only-btn" data-act="cockpitToggle" title="Cockpit Mode — 3D 조종석(3D 를 화면 가득 · 1인칭 조종석 시야 · MFD · 콘솔 · CDU). 한 번 더 누르면 원래 배치">⛶ Cockpit</button>
+      <button class="page-tab tab-act split-tab" data-short="⛶" id="cdu-solo-btn" data-act="panelSolo" data-arg='["cdu"]' title="CDU 단독 — CDU 만 화면 가득(한 번 더 누르면 원래 배치)">⛶ CDU 단독</button>
+      <button class="page-tab tab-act po-btn" data-short="⧉" data-act="popoutToggle" data-arg='["right"]' title="이 패널을 새 창으로 띄운다(다중 모니터에 따로 배치)">⧉ POP UP</button>
+      <button id="reload-btn" class="tab-act" data-act="hardReload" title="새로고침(상태 초기화 · 확인 뒤)">⟳</button>
+    </div>
+
+    <!-- 3D 전용 창 — 탭에서 '3D' 를 고르면 #map3d 가 이 안으로 옮겨 온다.
+         (지도 한 벌을 옮겨 쓰므로 3D 지도가 두 번 그려지지 않는다) -->
+    <div id="map3d-wrap" class="page-content page-hidden"></div>
+    <!-- UPPER CONSOLE — 상부 콘솔(js/17-upper.js) -->
+    <div id="ovhd-wrap" class="page-content page-hidden"></div>
+    <!-- LOWER CONSOLE — 하부 콘솔(js/19-lower.js) -->
+    <div id="lcon-wrap" class="page-content page-hidden"></div>
+    <!-- SYSTEM — MFD 계통 화면(js/18-system.js) -->
+    <div id="sysp-wrap" class="page-content page-hidden"></div>
+    <!-- CYC · COLL — 컬렉티브 · 사이클릭 그림(35-kuhgrip.js gripPanelRender) -->
+    <div id="grip-wrap" class="page-content page-hidden"></div>
+    <!-- Vendor — 흰수리 전탐석(js/37-mission.js · #msn-root 가 이 안으로 옮겨 온다) -->
+    <div id="msn-wrap" class="page-content page-hidden"></div>
+    <div id="atc-wrap" class="page-content page-hidden"></div>
+
+    <!-- Page 1: Map -->
+    <div id="map-wrap" class="page-content tcut-off">
+      <div id="map"></div>
+      <!-- 3D 화면에 겹쳐 띄우는 계기(PFD 일부 · FCP 없이) — 3D 가 떠 있는 창의 왼쪽 위(07-sim.js pfdOverlayDraw) -->
+      <div id="pfd-ov"><canvas id="pfd-ov-cvs" data-no-fcp="1"></canvas></div>
+      <div id="map3d">
+        <!-- SIM 1인칭에서만 — 화면 아래 가운데로 보이는 내 헬기의 기수(nose) · 15-heli3d.js -->
+        <div id="sim-nose" aria-hidden="true">
+          <svg viewBox="0 0 400 100" preserveAspectRatio="xMidYMax meet">
+            <defs>
+              <linearGradient id="nose-side" x1="0" x2="1" y1="0" y2="0">
+                <stop offset="0" stop-color="#9ea4ab"/><stop offset="0.28" stop-color="#e3e6e9"/>
+                <stop offset="0.5" stop-color="#f6f7f8"/><stop offset="0.72" stop-color="#e3e6e9"/>
+                <stop offset="1" stop-color="#9ea4ab"/>
+              </linearGradient>
+              <linearGradient id="nose-shade" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.7" stop-color="#000" stop-opacity="0.08"/>
+                <stop offset="1" stop-color="#000" stop-opacity="0.45"/>
+              </linearGradient>
+            </defs>
+            <path d="M 14 100 C 52 42, 132 13, 200 11 C 268 13, 348 42, 386 100 Z" fill="url(#nose-side)"/>
+            <path d="M 14 100 C 52 42, 132 13, 200 11 C 268 13, 348 42, 386 100 Z" fill="url(#nose-shade)"/>
+            <ellipse cx="200" cy="15" rx="34" ry="7.5" fill="#2b2e33"/>
+            <line x1="200" y1="23" x2="200" y2="100" stroke="#a3a9b0" stroke-width="1.4"/>
+            <path d="M 14 100 C 52 42, 132 13, 200 11 C 268 13, 348 42, 386 100" fill="none" stroke="#6d737a" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <!-- 3D 조작 버튼 — 오른쪽 한 줄, 같은 너비. ☰ 로 접고 편다(04-map.js toggleCtl3d) -->
+        <div id="ctl3d">
+          <button class="sim-btn" id="ctl3d-tog" data-act="toggleCtl3d" title="버튼 접기/펴기">▲ 접기</button>
+          <div id="ctl3d-body">
+            <!-- 3D 가 제 창(탭의 '3D')을 쓸 때의 SHIP — 메뉴·설정창을 이 창 안에서 연다 -->
+            <button class="sim-btn" id="ship3d-btn" data-act="toggleShip3d">⛵ SHIP</button>
+            <!-- SAR — 요구조자(익수자 · 육상) · 호이스트 구조(24-sar.js) -->
+            <button class="sim-btn" id="sar3d-btn" data-act="toggleSarPanel" title="SAR — 요구조자 · 호이스트 구조 훈련">🛟 SAR</button>
+            <button class="sim-btn tools-btn" id="tools3d-btn" data-act="toggleTools" title="도구 — 시나리오 · 환경 · 강평 · 설정 · 도움말">🧰 도구</button>
+            <button class="sim-btn" id="scn3d-btn" data-act="toggleScenario" title="시나리오 — 저장 · 불러오기">🎬 SCN</button>
+            <button class="sim-btn" id="env3d-btn" data-act="toggleEnvPanel" title="환경 — 시간대 · 시정 · 비 · NVG · 바다 상태">🌙 ENV</button>
+            <button class="sim-btn" id="dbf3d-btn" data-act="toggleDebrief" title="비행 기록 · 사후 강평">📋 DEBRIEF</button>
+          <!-- 3D 화질 — 상 → 중 → 하(낮출수록 부드럽다 · 04-map.js) -->
+          <button class="sim-btn" id="q3d-btn" data-act="cycleMap3dQuality" title="3D 화질 — 누를 때마다 상 → 중 → 하 → 자동. 낮출수록 저고도에서도 부드럽습니다. 자동은 프레임이 모자라면 낮추고 넉넉하면 올립니다">화질 중</button>
+          <!-- 1인칭 ↔ 외부 시점(뒤에서 내 헬기를 본다) — SIM · Cockpit · 절차 훈련판 모두 -->
+          <button class="sim-btn show" id="ext-btn" data-act="toggleExtView" title="외부 시점(External view) — 뒤에서 따라가며 내 헬기를 봅니다(SIM · Cockpit · 절차 훈련판 모두). 아래 버튼으로 둘레를 돌고 거리 · 높이를 바꿉니다">외부화면</button>
+          <!-- 외부 시점 카메라 — 외부화면일 때만 · 외부화면 버튼 바로 밑(15-heli3d.js extCam*) -->
+          <div id="extcam-3d">
+            <div class="extcam-row"><button class="sim-btn" data-act="extCamHold" data-arg='["L"]' data-on="pointerdown" title="헬기를 축으로 왼쪽으로 1° 돈다(누르고 있으면 이어 간다)">◀</button><button class="sim-btn" data-act="extCamHold" data-arg='["R"]' data-on="pointerdown" title="오른쪽으로 1° 돈다">▶</button></div>
+            <div class="extcam-row"><button class="sim-btn" data-act="extCamHold" data-arg='["U"]' data-on="pointerdown" title="위에서 내려다보게 1°">▲</button><button class="sim-btn" data-act="extCamHold" data-arg='["D"]' data-on="pointerdown" title="아래에서 올려다보게 1°">▼</button></div>
+            <div class="extcam-row"><button class="sim-btn" data-act="extCamHold" data-arg='["IN"]' data-on="pointerdown" title="가까이">거리 −</button><button class="sim-btn" data-act="extCamHold" data-arg='["OUT"]' data-on="pointerdown" title="멀리">거리 +</button></div>
+            <button class="sim-btn" data-act="extCamDefault" title="뒤에서 기본 거리·각으로">DEFAULT</button>
+            <div id="extcam-info" title="둘레 각 · 내려다보는 각 · 거리 배율">0° · 12° · ×1.0</div>
+          </div>
+          <!-- SIM 1인칭에서만 보인다 — 조종석 패널(차양 · MFD 넷 · 콘솔 · 사이클릭)을 3D 화면에 겹친다(15-heli3d.js) -->
+          <button class="sim-btn" id="ckpit-btn" data-act="toggleCockpitView" title="조종석 — 3D 1인칭 화면 아래에 흰수리 조종석 패널(MFD 넷은 살아 있는 PFD · 엔진 · 연료 화면)을 겹쳐 보이기/감추기">조종석 OFF</button>
+          <!-- 조종석 투명도 — 틀 · 구조(스크린 제외)를 10% 씩(0 = 불투명 · 100 = 투명) · 15-heli3d.js ckpitOpacity -->
+          <div class="hdgref-adj" id="ckpit-op" title="조종석 투명도 — − 진하게 · + 투명하게(10% 씩)">
+            <button class="sim-btn" data-act="ckpitOpacity" data-arg='[-1]' title="진하게">−</button>
+            <span id="ckpit-op-pct">50%</span>
+            <button class="sim-btn" data-act="ckpitOpacity" data-arg='[1]' title="투명하게">+</button>
+          </div>
+          <!-- 패널 — 누르면 펼쳐 PFD(계기) · LowerC · UpperC · CDU · MAP · FCP 를 고른다(15-heli3d.js togglePanelGroup) -->
+          <div id="panel-grp">
+          <button class="sim-btn" id="panelgrp-btn" data-act="togglePanelGroup" title="패널 — 눌러 펼치면 PFD(계기) · Lower console · Upper console · CDU · MAP · FCP">🪟 패널 ▸</button>
+          <div id="panel-grp-body">
+            <button class="sim-btn on" id="pfdov-btn" data-act="togglePfdOverlay" title="계기 — 3D 화면 왼쪽 위에 PFD 계기(FCP 없이)를 겹쳐 보이기/감추기">계기 ON</button>
+            <!-- 겹친 계기 크기 — 60~160%(07-sim.js pfdOvSize) -->
+            <div class="hdgref-adj" id="pfdov-size" title="겹친 계기 크기 — − 줄이기 · + 키우기(60~160%)">
+              <button class="sim-btn" data-act="pfdOvSize" data-arg='[-1]' title="계기 줄이기">−</button>
+              <span id="pfdov-pct">100%</span>
+              <button class="sim-btn" data-act="pfdOvSize" data-arg='[1]' title="계기 키우기">+</button>
+            </div>
+          <!-- SIM 에서만 — 하부 · 상부 콘솔을 3D 화면 가운데에 크게 띄워 조작한다(15-heli3d.js toggleConsolePop) -->
+          <button class="sim-btn" id="lconc-btn" data-act="toggleConsolePop" data-arg='["lcon"]' title="Lower console — 하부 콘솔을 크게 띄워 조작(다시 누르면 닫기)">Lower console</button>
+          <button class="sim-btn" id="upperc-btn" data-act="toggleConsolePop" data-arg='["ovhd"]' title="Upper console — 상부 콘솔을 크게 띄워 조작(다시 누르면 닫기)">Upper console</button>
+          <!-- CDU ON/OFF — 3D 단독 화면에서 3D 버튼 줄 바로 왼쪽에 CDU 를 계기 칸 크기로 겹쳐 띄운다(07-sim.js) -->
+          <button class="sim-btn" id="cduov-btn" data-act="toggleCduOverlay" title="CDU — Cockpit Mode 화면에서 3D 버튼 줄 바로 왼쪽에 CDU 를 계기 칸 높이(3/5)로 보이기/감추기">CDU OFF</button>
+          <!-- MAP ON/OFF — 3D 단독 화면에서 2D 지도를 계기 칸 크기로 겹쳐 띄운다(CDU 칸 왼쪽 · 07-sim.js) -->
+          <button class="sim-btn" id="mapov-btn" data-act="toggleMapOverlay" title="MAP — Cockpit Mode 화면에서 2D 지도를 계기 칸 크기(가로 1/4 · 높이 3/5)로 CDU 칸 왼쪽에 보이기/감추기(CDU 의 MAP 버튼과 같다)">MAP OFF</button>
+          <!-- FCP ON/OFF — PFD 아래 FCP 전체를 3D 화면 왼쪽 아래에 한 창으로(3D 단독에서만 · 04-map.js) -->
+          <div id="fcp-btn" class="fcp-btn-row"><button class="sim-btn" id="fcp-l-btn" data-act="toggleFcp3d" title="FCP — PFD 아래 FCP 전체를 3D 화면 왼쪽 아래에 한 창으로 보이기/감추기(3D 단독 화면에서만)">FCP OFF</button></div>
+          <!-- 📱 기기 분리 — 이 시현창(먼저 CDU)을 휴대폰 · 태블릿에 띄운다: QR 을 카메라로 찍으면 remote.html 이 열린다(71-devscr.js) -->
+          <button class="sim-btn" id="rd-btn" data-act="rdPanel" title="기기 분리 — CDU 를 휴대폰 · 태블릿(카메라로 QR 찍기)이나 이 PC 의 새 창에 띄워 보고 누른다">📱 기기 분리</button>
+          </div>
+          </div>
+          <!-- FLY/PAUSE — 지도 창의 같은 버튼과 같다(3D 를 제 창으로 쓸 때도 바로 멈추고 이어 간다) -->
+          <button class="sim-btn" id="fly3d-btn" data-act="toggleSim" title="FLY / PAUSE — 지도 창의 같은 버튼과 같습니다">▶ FLY</button>
+          <!-- SOUND — 로터 소리 켜기/끄기(16-sound.js). 땅에서는 이륙 전, 바퀴가 떨어지면 이륙 후 소리 -->
+          <button class="sim-btn" id="snd-btn" data-act="toggleSound" title="소리 — 땅에서는 이륙 전, 바퀴가 떨어지면 이륙 후 소리(뜨고 내릴 때 겹쳐 바뀝니다)">🔇 SOUND</button>
+          <!-- 소리 크기 — 0~100%(10% 씩 · 16-sound.js sndVolStep) · 로터 · APU · 엔진 소리 모두 -->
+          <div class="fcp-btn-row snd-vol-row" id="snd-vol"><button class="sim-btn" data-act="sndVolStep" data-arg='[-10]' title="소리 작게(10%)">−</button><span id="snd-vol-v" title="소리 크기">100%</span><button class="sim-btn" data-act="sndVolStep" data-arg='[10]' title="소리 크게(10%)">+</button></div>
+          <!-- Control(종전 STICK) — 3D 단독(Cockpit Mode)에서 오른쪽 아래에 화면 조종간 셋(컬렉티브 · 페달 · 16방향 사이클릭) · 14-simmode.js -->
+          <button class="sim-btn" id="vstick-btn" data-act="toggleVStick" title="화면 조종간 — 3D 단독(Cockpit Mode)에서 컬렉티브(위아래) · 페달(좌우) · 사이클릭(16방향 원형)을 띄운다. 절차 훈련판에서도 종합판과 똑같이 SIM 비행 모델로 조종한다(켜는 동안만)">STICK OFF</button>
+          <!-- GYRO — 태블릿·휴대폰 기울기로 16방향 사이클릭(3D 단독 · SIM). ALIGN 을 누른 그때를 가운데로 · 14-simmode.js -->
+          <button class="sim-btn" id="gyro-btn" data-act="toggleGyro" title="GYRO — 기기를 기울여 사이클릭(16방향 · 피치 ±10° · 롤 ±20°)을 몬다. 켠 뒤 GYRO ALIGN 을 누른 그때의 자세가 가운데">GYRO OFF</button>
+          <button class="sim-btn" id="gyro-align-btn" data-act="gyroAlign" style="display:none" title="GYRO ALIGN — 지금 기기 자세를 가운데로 잡고 그때부터 기울기로 조종">GYRO ALIGN</button>
+          <!-- MG(Slaved)/DG 버튼은 없앴다 — 기종마다 제 패널에서 정한다(KUH LOWER AHRS · 팬더 DG · CN-235 · KA-32 센터 콘솔) -->
+          <!-- 회전익 특성 — COLLECTIVE TO YAW · COLLECTIVE TO PITCH · YAW TO PITCH (14-simmode.js) -->
+          <div id="rotor-3d">
+            <button class="sim-btn rotor-main" data-act="toggleRotorChar" title="회전익 특성 — 컬렉티브→요 · 컬렉티브→피치(±5°) · 페달→피치(±2°) · 전이성향 편류 · 선회 1/2 볼 외활 · 블로우 백(전진 10kt 부터 기수 2.5° 들림 · ASE 면 SAS 가 잡음) · 횡류 효과(10~20kt 한쪽으로 2° 구름) · 전이양력 지대 침하">회전익 특성</button>
+            <div class="rotor-dir">
+              <button class="sim-btn on" data-rdir="CW" data-act="setRotorDir" data-arg='["CW"]' title="시계방향 로터(위에서 볼 때)" disabled>CW ↻</button>
+              <button class="sim-btn" data-rdir="CCW" data-act="setRotorDir" data-arg='["CCW"]' title="반시계방향 로터(위에서 볼 때)" disabled>CCW ↺</button>
+            </div>
+            <div class="rc-opts">
+              <button class="sim-btn on rc-opt" data-rc="etl" data-act="toggleRcOpt" data-arg='["etl"]' title="유효전이양력 — 20kt 언저리를 지나며 가속할 때 침하(지면효과 40ft 이내)" disabled>유효전이양력</button>
+              <button class="sim-btn on rc-opt" data-rc="blowback" data-act="toggleRcOpt" data-arg='["blowback"]' title="블로우백 — 전진 8~10kt 를 지나면 기수 2.5° 들림(후진에는 없음). ASE 꺼짐: 들린 채 남아 조종사가 한 번 더 밀어 준다. ASE 켜짐: SAS 가 잡아 10~15kt 에서 한 번 들렸다가 18kt 에서 사라지고 속도 기준은 그대로" disabled>블로우백</button>
+              <button class="sim-btn on rc-opt" data-rc="collPitch" data-act="toggleRcOpt" data-arg='["collPitch"]' title="컬렉티브 → 피치(±5°, 20kt 이하)" disabled>Coll to Pitch</button>
+              <button class="sim-btn on rc-opt" data-rc="collYaw" data-act="toggleRcOpt" data-arg='["collYaw"]' title="컬렉티브 → 요(호버 토크에서 벗어난 만큼 계속 돈다 · 반대 페달로 잡는다 — 레버 끝까지 = 페달 50% · 0.5초 지연 · 20kt 이하)" disabled>Coll to YAW</button>
+              <button class="sim-btn on rc-opt" data-rc="yawPitch" data-act="toggleRcOpt" data-arg='["yawPitch"]' title="페달 → 피치(±2°, 20kt 이하)" disabled>YAW to Pitch</button>
+              <button class="sim-btn on rc-opt" data-rc="spdTq" data-act="toggleRcOpt" data-arg='["spdTq"]' title="속도와 토크 효율 — 20kt 까지 호버와 같은 파워, 그 위로 Vy 까지 드는 토크가 줄어 같은 레버면 상승" disabled>속도·TQ 효율</button>
+              <button class="sim-btn on rc-opt" data-rc="transverse" data-act="toggleRcOpt" data-arg='["transverse"]' title="횡류 효과 — 전진 10~20kt 에서 로터 방향에 따라 한쪽으로 2° 구름(CCW 오른쪽 · CW 왼쪽). ASE 면 SAS 가 대부분 잡음" disabled>횡류 효과</button>
+            </div>
+          </div>
+          <!-- ASE — 수리온 계열 자동 안정 장치(14-simmode.js). 기능은 하나씩 더해 간다 -->
+          <button class="sim-btn sim-side-btn" id="sim3d-btn" data-act="simModeBtnPress" title="SIM 모드 켜기/끄기 — PFD 의 SIM 버튼과 같다">SIM OFF</button>
+          <!-- 새로고침 — 버튼 줄 맨 아래(Cockpit Mode 에서도) · 누르면 먼저 묻는다(09-cdu.js hardReload) -->
+          <button class="sim-btn" id="reload3d-btn" data-act="hardReload" title="새로고침(상태 초기화 · 확인 뒤)">⟳ 새로고침</button>
+          </div>
+        </div>
+        <div id="tilt-ctrl">
+          <button data-act="tiltAdj" data-arg='[-5]' title="Tilt up">▲</button>
+          <button data-act="tiltAdj" data-arg='[5]'  title="Tilt down">▼</button>
+        </div>
+      </div>
+      <div id="map-top-bar">
+        <!-- GPS(기기 위치) · WX(METAR/TAF) · RAIN(강수 레이더) 버튼은 뺐다 — 시뮬에서는 쓰지 않는다 -->
+        <button id="pp-btn" data-act="togglePpMenu">＋</button>
+        <div id="pp-menu">
+          <button onclick="ppAddWaypoint();togglePpMenu(false)">PP 현재위치</button>
+          <button onclick="chAddWaypoint();togglePpMenu(false)">＋ 십자위치</button>
+          <button onclick="openGeoSearch();togglePpMenu(false)">🔎 주소 검색</button>
+        </div>
+        <button id="wind-btn" data-act="toggleWind">WIND</button>
+        <button id="notam-btn" data-act="toggleNotamLayer" title="국내 유효 NOTAM 지도에 표시/끄기">NOTAM</button>
+        <button id="fix-btn" data-act="toggleFixPanel">FIX</button>
+        <button id="awy-btn" data-act="toggleAwyLayer">AWY</button>
+        <button id="aspc-btn" data-act="toggleAspcPanel">공역</button>
+        <button id="map-ruler-btn" data-act="toggleRuler" title="거리·방위 측정">📏</button>
+        <button id="map-full-btn" data-act="toggleMapFull" title="전체화면/분할 전환">FULL</button>
+      </div>
+        <!-- MG(Slaved)/DG 는 기종마다 제 패널에서 정한다(KUH LOWER AHRS 패널 TG/MG DG · AHRS 선택 · HIQ) -->
+        <!-- SIM — 지도 창 오른쪽 버튼 맨 아래(PFD 의 SIM 버튼과 같다) -->
+        <button class="sim-btn sim-side-btn" id="simmap-btn" data-act="simModeBtnPress" title="SIM 모드 켜기/끄기 — PFD 의 SIM 버튼과 같다">SIM OFF</button>
+      <div id="geo-panel">
+        <div id="geo-panel-hdr">주소 · 지명 검색
+          <span id="geo-close" data-act="closeGeoSearch" title="닫기">✕</span></div>
+        <div id="geo-panel-body">
+          <div id="geo-row">
+            <input id="geo-q" type="search" placeholder="예: 서울시청 · 강원 양양군 손양면" autocomplete="off">
+            <button id="geo-go" data-act="runGeoSearch">검색</button>
+          </div>
+          <div id="geo-list"></div>
+          <div id="geo-note">검색 결과를 누르면 그 자리에 웨이포인트가 들어가고 지도가 그리로 움직입니다.
+            좌표(37.5665, 126.9780)를 그대로 넣어도 됩니다.<br>
+            지명 검색은 OpenStreetMap(Nominatim) 자료이며 <b>항법용이 아닙니다</b>.</div>
+        </div>
+      </div>
+      <div id="aspc-panel"></div>
+      <div id="fix-panel"></div>
+      <div id="awy-panel"></div>
+      <div id="notam-panel"></div>
+      <input type="file" id="notamFileInput" accept=".kml,.gpx" style="display:none" onchange="loadNotamFile(this)">
+      <!-- 지도 중앙 십자마크 + 중앙(1인칭: 항공기) 좌표 표시 -->
+      <div id="map-crosshair"><div class="ch-h"></div><div class="ch-v"></div></div>
+      <div id="center-coord"></div>
+      <!-- REC · FDR (Leaflet 줌 위) — 비행 기록 · 재생은 📋 강평 하나(28-debrief.js · 단순화 3) -->
+      <div id="fdr-btn-wrap">
+        <button id="rec-btn" data-act="toggleDebrief" title="비행 기록 · 강평 — 날거나 GPS 를 켜면 1초마다 적는다(빨강 = 적는 중) · GPX/KML 저장">REC</button>
+        <button id="fdr-btn" data-act="dbfImport" title="GPX · KML · HUMS 파일 열기 — 강평에서 항적 · 그래프 · 3D 다시 보기">FDR</button>
+      </div>
+
+      <div id="gps-status"></div>
+      <div id="inhib-menu">
+        <div style="color:#889;font-size:9px;font-weight:bold;letter-spacing:1px;padding:2px 4px;">경보 INHIBIT</div>
+        <button id="inhib-aspc-btn" data-act="toggleInhib" data-arg='["aspc"]'>공역경보 <span>ON</span></button>
+        <button id="inhib-taws-btn" data-act="toggleInhib" data-arg='["taws"]'>HTAWS <span>ON</span></button>
+      </div>
+      <div id="ruler-readout"></div>
+      <div id="ship-menu">
+        <div style="color:#889;font-size:9px;font-weight:bold;letter-spacing:1px;padding:2px 4px;">⛵ SHIP</div>
+        <button id="ship-menu-show" data-act="shipToggleOn">배 표시 <span>OFF</span></button>
+        <button id="ship-menu-panel" data-act="shipTogglePanel">설정창 <span>OFF</span></button>
+        <button id="ship-menu-heli" data-act="shipPlaceHeli" title="헬기를 함정 비행갑판(착함 원)에 앉힌 채로 SIM 을 시작합니다">항공기 위치</button>
+        <button id="ship-menu-hifr" data-act="hifrToggle" title="HIFR — 함정 비행갑판 옆에 호버로 머물러 호스로 급유받기">HIFR <span>OFF</span></button>
+      </div>
+      <div id="aspc-alert"></div>
+      <div id="terrain-alert">⚠ TERRAIN</div>
+      <div id="vnav-alert"></div>
+      <div id="terrain-cut"><canvas id="tcut-canvas"></canvas><div id="tcut-title">TERRAIN — 전방 20NM</div></div>
+      <!-- 홀딩 진입 판정 레이어 — 홀딩 픽스로 향하는 현재 접근방향이
+           직진·평행·눈물방울 중 어느 구역에 있는지 보여 준다 -->
+      <div id="hold-entry">
+        <div id="hold-entry-head">⟳ HOLD ENTRY — <span id="hold-entry-fix">—</span>
+          <button data-act="toggleHoldEntry" title="닫기">✕</button>
+        </div>
+        <canvas id="hold-entry-canvas"></canvas>
+        <div id="hold-entry-info"></div>
+      </div>
+      <div id="map-sim-bar">
+        <button class="sim-btn" id="map-fly-btn" data-act="toggleSim">▶ FLY</button>
+        <button class="sim-btn" data-act="resetSim">⟳ RESET</button>
+        <button class="sim-btn clr" id="map-clr-btn" data-act="clearFP">✕ CLR</button>
+        <button class="sim-btn" id="map-ship-btn" data-act="toggleShip">⛵ SHIP</button>
+        <button class="sim-btn" id="map-sar-btn" data-act="toggleSarPanel" title="SAR — 요구조자 · 호이스트 구조 훈련">🛟 SAR</button>
+        <button class="sim-btn tools-btn" id="map-tools-btn" data-act="toggleTools" title="도구 — 시나리오 · 환경 · 강평 · 설정 · 도움말">🧰 도구</button>
+        <button class="sim-btn" id="map-set-btn" data-act="toggleSettings" title="설정 — 소리 · 음성 · 콜사인 · 설정 내보내기">⚙ 설정</button>
+        <button class="sim-btn" id="map-help-btn" data-act="toggleHelp" title="도움말 — 단추와 기능">❓ HELP</button>
+        <button class="sim-btn" id="map-scn-btn" data-act="toggleScenario" title="시나리오 — 지금 상태 저장 · 불러오기(교육생마다 같은 조건)">🎬 SCN</button>
+        <button class="sim-btn" id="map-env-btn" data-act="toggleEnvPanel" title="환경 — 시간대 · 시정 · 비 · NVG · 바다 상태">🌙 ENV</button>
+        <button class="sim-btn" id="map-dbf-btn" data-act="toggleDebrief" title="비행 기록 · 사후 강평(항적 · 고도 · 속도 · 토크 · 사건)">📋 DEBRIEF</button>
+        <button class="sim-btn" id="map-tcut-btn" data-act="toggleTcut">⛰ T-CUT</button>
+        <button class="sim-btn" id="map-hold-btn" data-act="toggleHoldEntry">⟳ HOLD</button>
+        <button class="sim-btn" id="inhib-btn" data-act="toggleInhibMenu">INHIB</button>
+        <button class="sim-btn" id="orient-btn" data-act="toggleMapOrient">N↑</button>
+        <button class="sim-btn" id="follow-btn" data-act="toggleFollow">1인칭</button>
+        <button class="sim-btn sat" id="layer-btn" data-act="toggleLayer">MAP</button>
+        <button class="sim-btn" id="layer-btn-3d" data-act="toggle3dMap">3D</button>
+        <button class="sim-btn" id="lock-btn" data-act="lockScreen" title="화면 터치 잠금">🔒</button>
+      </div>
+
+      <!-- Weather Overlay Panel -->
+      <div id="wx-panel">
+        <div id="wx-panel-header">✈ WEATHER — METAR / TAF
+          <button data-act="closeWxPanel" style="position:absolute;top:50%;right:8px;transform:translateY(-50%);background:none;border:none;color:#666;font-size:14px;line-height:1;cursor:pointer;padding:0;">✕</button>
+        </div>
+        <div id="wx-panel-body">
+          <div id="wx-ap-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;"></div>
+          <div id="wx-fetch-row">
+            <input id="wx-icao" type="text" maxlength="4" placeholder="ICAO" autocomplete="off" autocorrect="off" spellcheck="false">
+            <button class="wx-fetch-btn" data-act="fetchWx" data-arg='["METAR"]'>METAR</button>
+            <button class="wx-fetch-btn" data-act="fetchWx" data-arg='["TAF"]'>TAF</button>
+          </div>
+          <div id="wx-result" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- Ship Control Panel -->
+      <div id="ship-panel">
+        <div id="ship-panel-header" style="color:#7ab8f5;font-size:9px;font-weight:bold;text-align:center;letter-spacing:1px;border-bottom:1px solid #222;padding-bottom:6px;margin-bottom:8px;position:relative;cursor:grab;user-select:none;">⛵ SHIP CONTROL</div>
+        <div style="display:flex;gap:4px;margin-bottom:8px;">
+          <button id="ship-tab-spd" class="ship-tab ship-tab-active" data-act="shipSetMode" data-arg='["SPD"]'>SPD</button>
+          <button id="ship-tab-crs" class="ship-tab" data-act="shipSetMode" data-arg='["CRS"]'>CRS</button>
+          <button id="ship-tab-roll" class="ship-tab" data-act="shipSetMode" data-arg='["ROLL"]' title="롤 폭(°) — 최대 10°">ROLL</button>
+          <button id="ship-tab-pitch" class="ship-tab" data-act="shipSetMode" data-arg='["PITCH"]' title="피칭 폭(°) — 최대 5°">PITCH</button>
+        </div>
+        <div id="ship-display" style="background:#000;border:1.5px solid #333;border-radius:4px;color:#c8ff00;font-size:24px;text-align:right;padding:4px 10px;margin-bottom:3px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif;min-height:36px;display:flex;align-items:center;justify-content:flex-end;letter-spacing:2px;">0</div>
+        <div id="ship-unit" style="color:#555;font-size:7px;text-align:right;margin-bottom:8px;">kt · max 50</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px;">
+          <button class="ship-num" data-act="shipKey" data-arg='["7"]'>7</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["8"]'>8</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["9"]'>9</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["4"]'>4</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["5"]'>5</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["6"]'>6</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["1"]'>1</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["2"]'>2</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["3"]'>3</button>
+          <button class="ship-num ship-clr" data-act="shipKey" data-arg='["CLR"]'>CLR</button>
+          <button class="ship-num" data-act="shipKey" data-arg='["0"]'>0</button>
+          <button class="ship-num ship-ent" data-act="shipKey" data-arg='["ENT"]'>ENT</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);border-top:1px solid #1e1e1e;padding-top:7px;gap:4px;">
+          <div style="text-align:center;">
+            <div style="color:#555;font-size:6px;letter-spacing:0.5px;">SPEED</div>
+            <div id="ship-stat-spd" style="color:#c8ff00;font-size:11px;font-weight:bold;">0kt</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="color:#555;font-size:6px;letter-spacing:0.5px;">COURSE</div>
+            <div id="ship-stat-crs" style="color:#00ffff;font-size:11px;font-weight:bold;">000°</div>
+          </div>
+          <div style="text-align:center;grid-column:span 2;">
+            <div style="color:#555;font-size:6px;letter-spacing:0.5px;">ROLL / PITCH</div>
+            <div id="ship-stat-mot" style="color:#ffb74d;font-size:11px;font-weight:bold;">±0° / ±0°</div>
+          </div>
+        </div>
+        <!-- 난이도 — 배 속도가 설정값 둘레로 흔들리는 폭 -->
+        <div style="border-top:1px solid #1e1e1e;margin-top:7px;padding-top:6px;">
+          <div style="color:#555;font-size:6px;letter-spacing:0.5px;text-align:center;margin-bottom:4px;">난이도 · 속도 변화</div>
+          <div style="display:flex;gap:4px;">
+            <button id="ship-lvl-hi" class="ship-tab ship-lvl" data-lvl="HI" data-act="shipSetLvl" data-arg='["HI"]'>상<small>±2kt</small></button>
+            <button id="ship-lvl-mid" class="ship-tab ship-lvl" data-lvl="MID" data-act="shipSetLvl" data-arg='["MID"]'>중<small>±1kt</small></button>
+            <button id="ship-lvl-lo" class="ship-tab ship-lvl ship-tab-active" data-lvl="LO" data-act="shipSetLvl" data-arg='["LO"]'>하<small>변화 없음</small></button>
+          </div>
+        </div>
+        <!-- 좌표로 놓기 — 십진 · 도분 · 도분초(붙여 쓴 꼴 · 하이픈도) · 24-sar.js sarParseCoord 와 같은 해석(09-cdu.js shipPlaceCoord) -->
+        <div style="border-top:1px solid #1e1e1e;margin-top:7px;padding-top:6px;">
+          <div style="color:#555;font-size:6px;letter-spacing:0.5px;text-align:center;margin-bottom:4px;">좌표로 놓기 · 도분 / 도분초</div>
+          <div style="display:flex;gap:4px;">
+            <input id="ship-coord-in" type="text" placeholder="N35 12.345 E129 07.890" autocomplete="off" style="flex:1;min-width:0;background:#000;border:1px solid #333;border-radius:3px;color:#c8ff00;font-size:10px;padding:3px 5px;">
+            <button class="ship-tab" id="ship-coord-btn" data-act="shipPlaceCoord" title="함정을 이 좌표에 놓는다 — 예: 35.2058, 129.1315 · N35 12.345 E129 07.890 · 35°12'20&quot;N 129°07'53&quot;E · N3512.345 E12907.890">놓기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 2: Flight Plan -->
+    <div id="fp-wrap" class="page-content page-hidden">
+      <!-- CDU와 동일한 354×567 규격 안에서 시현(다른 CDU 화면과 외곽을 맞춤) -->
+      <div id="fp-scaler" style="position:absolute;top:0;left:0;width:354px;height:567px;transform-origin:top left;">
+        <div class="cdu-frame">
+          <div class="touch-display">
+            <div class="fp-mode-title" id="fp-mode-title">ACTIVE FLIGHT PLAN</div>
+            <div class="fp-content-area" id="fp-content-area"></div>
+            <div class="fp-footer-nav" id="fp-footer-nav"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 3: CDU -->
+    <div id="cdu-wrap" class="page-content page-hidden">
+      <div id="cdu-scaler" style="position:absolute;top:0;left:0;width:354px;height:567px;transform-origin:top left;">
+<div class="cdu-frame">
+    <div class="touch-display">
+        
+        <div class="header-grid">
+            <div class="header-box" style="padding:0; gap:0;">
+                <div class="top-func-btn" style="flex:1; width:100%; display:flex; align-items:center; justify-content:center; cursor:pointer;" data-act="openAudioCom">
+                    <div class="header-label" style="line-height:1.2;">Audio &<br>Radios</div>
+                </div>
+                <div style="width:80%; height:1px; background:#333;"></div>
+                <div class="top-func-btn" style="flex:1; width:100%; display:flex; align-items:center; justify-content:center; cursor:pointer;" data-act="switchMode" data-arg='["INTERCOM"]'>
+                    <div class="header-label">Intercom</div>
+                </div>
+            </div>
+
+            <div class="header-box cns-com">
+                <div class="header-label">COM1</div>
+                <div class="freq-act" id="h-com1-act">133.30</div><span class="cns-rx" id="h-com1-rx"></span>
+                <div class="swap-arrow" data-act="swapFreq" data-arg='["com1"]' title="COM1 대기 ⇄ 활성">↕</div>
+                <div class="freq-stby" id="h-com1-stb" data-act="cnsComStby" data-arg='["com1"]' title="COM1 대기 주파수 입력(COM STBY 창)">121.90</div>
+                <div class="cns-vol" id="h-com1-vol"></div>
+            </div>
+            
+            <div class="header-box" style="padding:0; gap:0;">
+                <div class="cns-hit" data-act="cnsMicToggle" title="MIC — 송신 무전기 COM1 ⇄ COM2(한 번에 하나로만 송신)">
+                    <div class="header-label">MIC</div>
+                    <div class="green-ind" id="top-mic-val">COM1</div>
+                </div>
+                <div style="width:80%; height:1px; background:#333;"></div>
+                <div class="cns-hit" data-act="cnsMonToggle" title="MON — 송신하지 않는 COM 도 듣기(여럿을 감시)">
+                    <div class="header-label">MON</div>
+                    <div class="green-ind" id="top-mon-val">1/2</div>
+                </div>
+            </div>
+            
+            <div class="header-box cns-com">
+                <div class="header-label">COM2</div>
+                <div class="freq-act" id="h-com2-act">128.20</div><span class="cns-rx" id="h-com2-rx"></span>
+                <div class="swap-arrow" data-act="swapFreq" data-arg='["com2"]' title="COM2 대기 ⇄ 활성">↕</div>
+                <div class="freq-stby" id="h-com2-stb" data-act="cnsComStby" data-arg='["com2"]' title="COM2 대기 주파수 입력(COM STBY 창)">118.20</div>
+                <div class="cns-vol" id="h-com2-vol"></div>
+            </div>
+            
+            <div class="header-box" style="padding:0; gap:0;">
+                <div style="flex:1; width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer;" data-act="switchMode" data-arg='["XPDR_MODE"]'>
+                    <div class="header-label" id="top-xpdr-name" style="color:var(--text-cyan); margin-bottom:1px;">XPDR1</div>
+                    <div class="green-ind" id="top-xpdr-mode">AUTO</div>
+                </div>
+                <div style="width:80%; height:1px; background:#333;"></div>
+                <div style="flex:1; width:100%; display:flex; align-items:center; justify-content:center; cursor:pointer;" data-act="switchMode" data-arg='["XPDR_CODE"]'>
+                    <div class="freq-act" id="top-xpdr-code" style="color:var(--text-green); font-size:12px;">1234</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mode-title-bar" id="modeTitle">Home</div>
+        <div id="mainContentArea"></div>
+        <div class="footer-nav" id="footerNav"></div>
+        <!-- CDU 아래 노브 셋(KUH-1CG FLM 7.15) — 왼쪽 조이스틱 · 가운데 볼륨 · 오른쪽 이중 노브, 노브 옆은 라벨 바(18-system.js cduKnobOp) -->
+        <div id="cdu-knobs">
+          <div class="cdu-kcell"><div class="cdu-knob kj" data-k="L" title="조이스틱 — 고리를 돌리면 지도 범위 · 가운데 누르면 포인터 · 가운데를 끌면 8방향"><i></i></div><div class="cdu-klbl" id="cdu-lbl-L"></div></div>
+          <div class="cdu-kcell"><div class="cdu-knob" data-k="C" title="가운데 노브 — 돌리면 볼륨 · 누르면 스켈치(NAV 탭은 NAV ID)"><i></i></div><div class="cdu-klbl" id="cdu-lbl-C"></div></div>
+          <div class="cdu-kcell"><div class="cdu-knob kd" data-k="R" title="이중 노브 — 바깥 고리 = 큰 노브(1 MHz · 커서), 가운데 = 작은 노브(25 kHz · 숫자) · 누름 1-2 · 1.5 초 누르면 ↕"><i></i></div><div class="cdu-klbl" id="cdu-lbl-R"></div></div>
+        </div>
+    </div>
+</div>
+      </div>
+    </div>
+
+  </div><!-- end #right-panel -->
+
+  <!-- 4분할일 때만 보이는 아래 창(기본 CDU) -->
+  <div id="bot-panel">
+    <div id="bot-tabs" class="panel-tabs">
+      <button class="page-tab" data-sel="cdu" data-short="CDU" data-act="selectPanel" data-arg='["bot", "cdu"]'>CDU</button>
+      <button class="page-tab" data-sel="map" data-short="MAP" data-act="selectPanel" data-arg='["bot", "map"]'>MAP</button>
+      <button class="page-tab" data-sel="ovhd" data-short="UPR" data-act="selectPanel" data-arg='["bot", "ovhd"]' title="UPPER CONSOLE — 상부 콘솔 스위치(시뮬레이터 연동 예정)">UPPER</button>
+      <button class="page-tab" data-sel="lcon" data-short="LWR" data-act="selectPanel" data-arg='["bot", "lcon"]' title="LOWER CONSOLE — 하부 콘솔(AHRS · AFCAU · FUEL · MPP · PARKING BRAKE 등)">LOWER</button>
+      <button class="page-tab" data-sel="sysp" data-short="SYS" data-act="selectPanel" data-arg='["bot", "sysp"]' title="SYSTEM — MFD 계통 화면(CDU 의 Aircraft Systems 버튼으로 화면을 고른다)">SYSTEM</button>
+      <button class="page-tab grip-tab" data-sel="grip" data-short="CTRL" data-act="selectPanel" data-arg='["bot", "grip"]' title="CONTROL — 컬렉티브 · 사이클릭(누르면 그대로 조작)">CONTROL</button>
+      <button class="page-tab msn-tab" data-sel="msn" data-short="VND" data-act="selectPanel" data-arg='["bot", "msn"]' title="Vendor — 흰수리 전탐석(EO/IR · SAR 레이더 · 서치라이트 · HCU · DVR)을 이 창에(조종석과 나란히 · 다른 모니터는 ⧉ POP UP)">Vendor</button>
+      <button class="page-tab tab-act ck-mode-tab" data-short="⛶" data-act="cockpitToggle" title="Cockpit Mode — 3D 조종석(3D 를 화면 가득 · 1인칭 조종석 시야 · MFD · 콘솔 · CDU). 한 번 더 누르면 원래 배치">⛶ Cockpit</button>
+      <button class="page-tab tab-act po-btn" data-short="⧉" data-act="popoutToggle" data-arg='["bot"]' title="이 패널을 새 창으로 띄운다(다중 모니터에 따로 배치)">⧉ POP UP</button>
+    </div>
+  </div>
+  <!-- 4분할 경계 그립 — 1|2 열, 2|3 열, 3열의 위|아래(07-sim.js initQuadGrips) -->
+  <div class="qgrip v" id="qgrip-1" title="끌어서 PFD · 3D 폭 조절(두 번 누르면 기본)"></div>
+  <div class="qgrip v" id="qgrip-2" title="끌어서 3D · 오른쪽 열 폭 조절(두 번 누르면 기본)"></div>
+  <div class="qgrip h" id="qgrip-3" title="끌어서 MAP · CDU 높이 조절(두 번 누르면 기본)"></div>
+</div><!-- end #app -->
+
+<!-- 앱 코드 — 클래식 스크립트(모듈 아님)라 전역 스코프를 공유한다.
+     순서가 곧 실행 순서이므로 임의로 바꾸지 말 것. -->
+  <!-- AIP 데이터 — 코드보다 먼저 로드한다 -->
+  <script src="js/data/terminal-fixes.js?v=ec67114b7057"></script>
+  <script src="js/data/ifr-fixes.js?v=f42789627cfb"></script>
+  <script src="js/data/ifr-procedures.js?v=b6c4f0debb3f"></script>
+  <script src="js/data/ifr-approaches.js?v=5abf39168764"></script>
+  <script src="js/data/airfield-info.js?v=b7b421b8eabb"></script>
+  <script src="js/data/enr-vors.js?v=1203453ce6fa"></script>
+  <script src="js/data/loc-stations.js?v=e51c050c8bb3"></script>
+  <script src="js/data/enr-routes.js?v=1899b013aefe"></script>
+  <script src="js/data/airspace.js?v=b3cf95633cdf"></script>
+  <script src="js/data/runways.js?v=ab989cd72b9c"></script>
+  <script src="js/data/helipads.js?v=95280fe90063"></script>
+  <script src="js/data/obstacles.js?v=ecf8243d8e09"></script>
+  <script src="js/data/aip-meta.js?v=7dced0c74ef8"></script>
+  <!-- 앱 코드 -->
+  <script src="js/00-ui.js?v=3d191d07ce43"></script>
+  <script src="js/00-console.js?v=2a039a26792e"></script>
+  <script src="js/00-link.js?v=39c204066b70"></script>
+  <script src="js/01-state.js?v=bdd5d46fe634"></script>
+  <script src="js/01b-state-nav.js?v=3b3987c5da55"></script>
+  <script src="js/02-math.js?v=0fc549c8913e"></script>
+  <script src="js/02b-gauges.js?v=f46cb88be991"></script>
+  <script src="js/02b-radio.js?v=6d028101a516"></script>
+  <script src="js/03-pfd.js?v=0a984b575121"></script>
+  <script src="js/03b-pfd-draw.js?v=cafcc8ab4e4f"></script>
+  <script src="js/03c-pfd-svs.js?v=522ed2741cae"></script>
+  <script src="js/04-map.js?v=bef181d44c40"></script>
+  <script src="js/04b-map-ui.js?v=8bb7d7a31286"></script>
+  <script src="js/05-gps.js?v=56141d2c1aa9"></script>
+  <script src="js/06-nav.js?v=1cccbcceb72a"></script>
+  <script src="js/07-sim.js?v=ff74b3f2bd00"></script>
+  <script src="js/07a-panels.js?v=8d9ac47b19ca"></script>
+  <script src="js/07b-fcp.js?v=c20473b2a104"></script>
+  <script src="js/08-ifrdb.js?v=6d6f6959fa52"></script>
+  <script src="js/09a-start.js?v=bdac36224d0d"></script>
+  <script src="js/09-cdu.js?v=eab098fa1510"></script>
+  <script src="js/09f-ship3d.js?v=082cd6f6be1c"></script>
+  <script src="js/09a-cdu-perf.js?v=f67335b7ffc6"></script>
+<script src="js/09c-cdu-checklist.js?v=dac1f37ca418"></script>
+  <script src="js/09d-cdu-track.js?v=334eaf887a2d"></script>
+  <script src="js/09e-cdu-util.js?v=0f0d596e9533"></script>
+  <script src="js/09g-cdu-cl-ctl.js?v=473570c50fb5"></script>
+  <script src="js/09h-cdu-home-perf.js?v=c487e1dcb061"></script>
+  <script src="js/09i-cdu-afld.js?v=853904944702"></script>
+  <script src="js/09b-cdu-screens.js?v=234578ab4751"></script>
+  <script src="js/09j-cdu-gtc.js?v=5c3a713428d9"></script>
+  <script src="js/09k-cdu-gtc2.js?v=68d7482c2083"></script>
+  <script src="js/09l-cdu-map.js?v=29cb6f6b28cb"></script>
+  <script src="js/09m-cdu-fpl.js?v=670d06f50c3a"></script>
+  <script src="js/09n-cdu-util2.js?v=c92f0fa455b0"></script>
+  <script src="js/10-tools.js?v=68cef110e3da"></script>
+  <script src="js/10b-notam.js?v=7e495eff1915"></script>
+  <script src="js/11-charts.js?v=ae92e58581c2"></script>
+  <script src="js/11b-charts-pdf.js?v=ed5eb973ef28"></script>
+  <script src="js/11c-charts-relay.js?v=da0686eaf505"></script>
+  <script src="js/11d-chartgeo.js?v=b9425213db04"></script>
+  <script src="js/12-joystick.js?v=ab793fc978cd"></script>
+  <script src="js/13-joyhid.js?v=58d7ef7040b3"></script>
+  <script src="js/13b-fcpser.js?v=d49707573923"></script>
+  <script src="js/13c-fcpfw.js?v=75fbe746edfa"></script>
+  <script src="js/14-simmode.js?v=f3d12cde9163"></script>
+  <script src="js/14c-simrotor.js?v=718ee3a416c2"></script>
+  <script src="js/14d-simaero.js?v=dec5ab6fa909"></script>
+  <script src="js/14e-simeng.js?v=d18a1eca491d"></script>
+  <script src="js/14f-simenv.js?v=5e194aa9a38f"></script>
+  <script src="js/14a-simview.js?v=f05892142d83"></script>
+  <script src="js/14b-simgnd.js?v=19c0e2a61d72"></script>
+  <script src="js/15-heli3d.js?v=a7a256ffc9a0"></script>
+  <script src="js/15c-heli3d-s92.js?v=243ca2f79be1"></script>
+  <script src="js/15e-heli3d-md500.js?v=86b17ba83bb0"></script>
+  <script src="js/15a-heli3d-draw.js?v=a6162692f9d4"></script>
+  <script src="js/15b-ckpit.js?v=4f1d9da949e6"></script>
+  <script src="js/15d-outview.js?v=4e7795e5a188"></script>
+  <script src="js/16-sound.js?v=b6dd8aa1d9ff"></script>
+  <script src="js/16b-sndfx.js?v=2b048f2ef723"></script>
+  <script src="js/17-upper.js?v=4612c785481f"></script>
+  <script src="js/18-system.js?v=630eb628edcd"></script>
+  <script src="js/18b-sys-cdu.js?v=9a878ed62005"></script>
+  <script src="js/19-lower.js?v=cfdf4b0c3180"></script>
+  <script src="js/20-navaids.js?v=4517212d4327"></script>
+  <script src="js/21-c5000.js?v=78709e856399"></script>
+  <script src="js/22-npx138.js?v=0a768a999fc9"></script>
+  <script src="js/23-afcs.js?v=81372247966a"></script>
+  <script src="js/24-sar.js?v=e76fac50a64a"></script>
+  <script src="js/00-acload.js?v=700e03101ee0"></script>
+  <script src="js/26-b206radio.js?v=39e9754c83b9"></script>
+  <script src="js/28-debrief.js?v=0ea8a1959919"></script>
+  <script src="js/28b-hums.js?v=00a242f7b671"></script>
+  <script src="js/29-env.js?v=4ef56dae7c05"></script>
+  <script src="js/29b-storm.js?v=ea74bef09814"></script>
+  <script src="js/29c-sky.js?v=b8c4364d8bfa"></script>
+  <script src="js/30-scenario.js?v=39463118a385"></script>
+  <script src="js/31-help.js?v=eec47939b8ab"></script>
+  <script src="js/31b-help-guide.js?v=6af365919daa" type="text/plain" data-lazy="help-guide"></script>
+  <script src="js/31c-help-guide2.js?v=00bbef1a837b" type="text/plain" data-lazy="help-guide"></script>
+  <script src="js/80-maint.js?v=2e6a137b09c6" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80b-maint-ui.js?v=eac7d3d0ced4" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80c-maint-rec.js?v=71c34f2f5d03" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80d-maint-vib.js?v=1ac97a2d50dc" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80e-maint-hours.js?v=9a210292000a" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80f-maint-eng.js?v=225b08395bd3" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80g-maint-train.js?v=d8f18ffec171" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80h-maint-report.js?v=d5e525dbf663" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80i-maint-data.js?v=91aae9617d55" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80j-maint-store.js?v=c6e29be68b1c" type="text/plain" data-lazy="maint"></script>
+  <script src="js/80k-maint-lock.js?v=db26ab0d2751" type="text/plain" data-lazy="maint"></script>
+  <script src="js/32-callout.js?v=d8396c0b5753"></script>
+  <script src="js/33-train4.js?v=ca64bde22656"></script>
+  <script src="js/33c-tfcapt.js?v=67c98a8c8b27"></script>
+  <script src="js/34-infra.js?v=38cd6ec339d6"></script>
+  <script src="js/35-kuhgrip.js?v=de9732bf7bf3"></script>
+  <script src="js/36-kuhsys.js?v=4615965a7f77"></script>
+  <script src="js/36a-fire.js?v=05faaa74194a"></script>
+  <script src="js/36b-kuhcas.js?v=a1637165a197"></script>
+  <script src="js/36c-kuhpanel.js?v=82a62ecab160"></script>
+  <script src="js/36d-kuhpip.js?v=1ea2a3e7205f"></script>
+  <script src="js/36e-kuhflm.js?v=c9cf33ecb93a"></script>
+  <script src="js/36f-kuhlim.js?v=8349eeba60fd"></script>
+  <script src="js/36g-kuhsys2.js?v=3a181fc3dd21"></script>
+  <script src="js/36h-kuhsys3.js?v=30c0d083ee44"></script>
+  <script src="js/36i-kuhep.js?v=6d8895fd622d"></script>
+  <script src="js/36j-kuheval.js?v=830dad4cd8ab"></script>
+  <script src="js/36k-kuhsys4.js?v=ed1cdbca978a"></script>
+  <script src="js/36l-kuhsys5.js?v=58a17440c1e4"></script>
+  <script src="js/36m-kuhsys6.js?v=52a0887eb636"></script>
+  <script src="js/36n-kuhsys7.js?v=1e0a687e03b8"></script>
+  <script src="js/38-mirror.js?v=8288047abab2"></script>
+  <script src="js/39-train5.js?v=4548838c6ae6"></script>
+  <script src="js/40-crew.js?v=dd406b55006e"></script>
+  <script src="js/47-gns430.js?v=b1f9ed426b77"></script>
+  <script src="js/49-arc210.js?v=9e6e34047a72"></script>
+  <script src="js/50-acui.js?v=c814df6dd882"></script>
+  <script src="js/51-touch.js?v=2b6238d459b2"></script>
+  <script src="js/52-design.js?v=2a63c3d03d24"></script>
+  <script src="js/53-design-b.js?v=88af3af8c37b"></script>
+  <script src="js/54-design-c.js?v=8a6fcd4ddd5b"></script>
+  <script src="js/55-sar-pattern.js?v=6a875dceeafd"></script>
+  <script src="js/55b-fplx.js?v=6d037e3fe01b"></script>
+  <script src="js/55c-vsd.js?v=f71494508f87"></script>
+  <script src="js/56-mission.js?v=ba138f013e0e"></script>
+  <script src="js/58-help-qr.js?v=5c9096b35b98"></script>
+  <script src="js/59-tapzoom.js?v=3cef04e97dac"></script>
+  <script src="js/61-admin.js?v=272419424d6a"></script>
+<script src="js/64-gl3d.js?v=fb1077d2d530"></script>
+<script src="js/65-find.js?v=628ea94de627"></script>
+  <script src="js/66-gnss.js?v=132ba0f078f4"></script>
+  <script src="js/67-offline.js?v=12b90d98b06e"></script>
+  <script src="js/69-wire.js?v=cebce614f53f"></script>
+  <script src="js/69b-obst.js?v=0fd81f00ef1c"></script>
+  <script src="js/70-team.js?v=99a879d54410"></script>
+  <script src="js/71-devscr.js?v=7bde1d75a4e6"></script>
+  <script src="js/72-radio.js?v=b51b01255787"></script>
+  <script src="js/73-feedback.js?v=3cee9f6ad0d8"></script>
+  <script src="js/74-relay.js?v=84b97cf7639f"></script>
+  <script src="js/76-keys.js?v=ac07b8761b64"></script>
+  <script src="js/90-kuh.js?v=22d7e6669901"></script>
+
+<input type="file" id="zipFileInput" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" style="display:none" onchange="handleZipFile(this.files[0]); this.value='';"></body>
+</html>

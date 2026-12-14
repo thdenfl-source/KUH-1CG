@@ -1,0 +1,82 @@
+{
+  "_": "외부 라이브러리 목록(관리 6) — node tools/check-vendor.mjs: 파일 해시 · 라이선스 · 보안 조치(npm run check) · --online 새 판 · 알려진 취약점 · --write 해시 다시 적기",
+  "libs": [
+    {
+      "npm": "leaflet",
+      "version": "1.9.4",
+      "license": "licenses/leaflet-1.9.4.txt",
+      "files": {
+        "leaflet.js": "db49d009c841f5ca",
+        "leaflet.css": "a783710282418482",
+        "images/layers.png": "1dbbe9d028e292f3",
+        "images/layers-2x.png": "066daca850d8ffbe",
+        "images/marker-icon.png": "574c3a5cca85f411",
+        "images/marker-icon-2x.png": "00179c4c1ee830d3",
+        "images/marker-shadow.png": "264f5c640339f042"
+      }
+    },
+    {
+      "npm": "leaflet-velocity",
+      "version": "2.1.0",
+      "license": "licenses/leaflet-velocity-2.1.0.txt",
+      "files": {
+        "leaflet-velocity.min.js": "aaafe1dcf5137eb1",
+        "leaflet-velocity.min.css": "9e1f72f3f1a0973e"
+      }
+    },
+    {
+      "npm": "maplibre-gl",
+      "version": "5.24.1",
+      "license": "licenses/maplibre-gl-5.24.1.txt",
+      "files": {
+        "maplibre-gl.js": "a9c9e2aa36d4d5b6",
+        "maplibre-gl.css": "ab1e70d59ec40465"
+      }
+    },
+    {
+      "npm": "jszip",
+      "version": "3.10.1",
+      "license": "licenses/jszip-3.10.1.txt",
+      "files": {
+        "jszip.min.js": "acc7e41455a80765"
+      }
+    },
+    {
+      "npm": "pdfjs-dist",
+      "version": "3.11.174",
+      "license": "licenses/pdfjs-dist-3.11.174.txt",
+      "files": {
+        "pdf.min.js": "5b5799e6f8c68066",
+        "pdf.worker.min.js": "feabdf309770ed24"
+      },
+      "mitigated": {
+        "GHSA-wgrm-67xf-hhpq": "isEvalSupported"
+      },
+      "note": "4.x 는 ES 모듈이라 지금 읽는 방식(script · file:// 검사)과 맞지 않는다 — 알려진 취약점은 isEvalSupported:false 로 막는다(공식 권고)"
+    },
+    {
+      "npm": "qrcode-generator",
+      "version": "1.4.4",
+      "license": "licenses/qrcode-generator-1.4.4.txt",
+      "files": {
+        "qrcode.js": "18ae399f81182bc9"
+      }
+    },
+    {
+      "npm": "jsqr",
+      "version": "1.4.0",
+      "license": "licenses/jsqr-1.4.0.txt",
+      "files": {
+        "jsQR.min.js": "41fdad3e08b3a5d1"
+      }
+    },
+    {
+      "npm": "html2canvas",
+      "version": "1.4.1",
+      "license": "licenses/html2canvas-1.4.1.txt",
+      "files": {
+        "html2canvas.min.js": "e87e550794322e57"
+      }
+    }
+  ]
+}
