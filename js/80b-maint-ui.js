@@ -198,20 +198,26 @@
   const _mtScHtml = s => s == null ? '—' : `<span class="mt-sc ${s >= 85 ? 'mt-ok' : s >= 70 ? 'mt-cau' : 'mt-exc'}">${s}</span>`;
 
   // ── 파일 ──
+  // kind: 'hums' 파일 · 'dir' 📁 폴더(하위 폴더까지 — 연도 · 날짜별로 모아 둔 HUMS 폴더를 한 번에) · 그 밖 기록 파일(json)
   function _mtPick(kind = 'hums') {
-    const w = _mtWin.el(), inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; if (kind !== 'hums') inp.accept = '.json,application/json'; inp.style.display = 'none'; w.appendChild(inp);
-    inp.onchange = () => { const f = Array.from(inp.files); inp.remove(); if (!f.length) return; if (kind === 'hums') _mtLoad(f, { ask: true }); else mtRecFiles(f); };
+    const w = _mtWin.el(), inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; if (kind !== 'hums' && kind !== 'dir') inp.accept = '.json,application/json'; inp.style.display = 'none';
+    if (kind === 'dir') { if (!_mtDirOk()) { _mtSay('이 브라우저는 폴더 고르기를 지원하지 않습니다 — 📂 HUMS 열기로 파일을 고르거나, 폴더를 이 창에 끌어 놓으세요.', true); return; } inp.webkitdirectory = true; }
+    w.appendChild(inp);
+    inp.onchange = () => { const f = Array.from(inp.files); inp.remove(); if (!f.length) return; if (kind === 'dir') _mtLoadDir(f); else if (kind === 'hums') _mtLoad(f, { ask: true }); else mtRecFiles(f); };
     inp.addEventListener('cancel', () => inp.remove());
     inp.click();
   }
   // ask: 사람이 고른 파일(📂 HUMS 열기 · 끌어 놓기) — 🔒 기록 비밀번호를 먼저 묻는다(80k · 지울 때 그 비밀번호가 필요) · 그만두면 보기만 하고 저장하지 않는다
   //   안 주면(검사 · 다른 길) 이 기기 비밀번호로 잠가 저장한다
-  async function _mtLoad(files, { ask = false } = {}) {
+  //   batch: 📁 폴더를 묶음씩 읽을 때(_mtLoadDir) — { lock: 먼저 물은 비밀번호, ow: 덮어쓰기 답(한 번 묻고 모두에), n: 센 것 } · 알림은 _mtLoadDir 가
+  const _mtDirOk = () => 'webkitdirectory' in HTMLInputElement.prototype && !/iPad|iPhone|iPod/.test(navigator.userAgent);
+  async function _mtLoad(files, { ask = false, batch = null } = {}) {
     if (!MT_AC[_mt.ac]) { _mtSay('이 기종의 HUMS 형식은 아직 준비 중입니다 — KUH-1CG 흰수리를 고르세요.', true); return 0; }
-    const lock = ask ? await mtPwAsk('저장') : undefined, save = !ask || !!lock;
-    _mtSay('HUMS 를 읽는 중…');
-    let R; try { R = await mtReadFiles(files); } catch (e) { _swallow(e); _mtSay('HUMS 를 읽지 못했습니다 — ' + e.message, true); return 0; }
-    if (!R.flights.length) { _mtSay(R.err || 'HUMS 에서 비행을 찾지 못했습니다.', true); return 0; }
+    const lock = batch ? batch.lock : ask ? await mtPwAsk('저장') : undefined, save = !ask || !!lock;
+    if (!batch) _mtSay('HUMS 를 읽는 중…');
+    let R; try { R = await mtReadFiles(files); } catch (e) { _swallow(e); if (batch) { batch.n.bad.push(e.message); return 0; } _mtSay('HUMS 를 읽지 못했습니다 — ' + e.message, true); return 0; }
+    if (batch) batch.n.bad.push(...R.bad);
+    if (!R.flights.length) { if (!batch) _mtSay(R.err || 'HUMS 에서 비행을 찾지 못했습니다.', true); return 0; }
     const tl = mtTl();
     R.flights.forEach(F => { F.ident = F.tail; if (tl) { F.tail = tl; if (F.name.startsWith(F.ident)) F.name = tl + F.name.slice(F.ident.length); } });   // 고른 호기로 넣는다(파일의 IDENT 표시는 F.ident)
     // (KUH-1CG 저장소 — 누적 관리) 이미 저장한 비행이면 덮어쓸지 묻는다(사람이 고른 파일만) — 건너뛰면 저장한 기록을 그대로 두고 그 호기 이름으로 연다
@@ -219,12 +225,15 @@
     if (ask && save) {
       try { await mtStoreInit(); } catch (e) { _swallow(e); }
       const had = new Map(mtStoreList().map(m => [m.id, m])), dup = R.flights.filter(F => had.has(F.id));
-      if (dup.length) {
+      if (dup.length && batch && batch.ow.v !== undefined) { if (!batch.ow.v) dup.forEach(F => { const m = had.get(F.id), t = m.sum.tail; skip.add(F.id); if (t && t !== F.tail) { if (F.name.startsWith(F.tail + ' ')) F.name = t + F.name.slice(F.tail.length); F.tail = t; } }); }
+      else if (dup.length) {
         const other = [...new Set(dup.map(F => had.get(F.id).sum.tail).filter(t => t !== tl))];
         const ow = await uiConfirm(`📂 이미 저장한 비행이 ${dup.length}개 있습니다 — ${dup.slice(0, 4).map(F => F.name.slice(F.tail.length + 1)).join(' · ')}${dup.length > 4 ? ' …' : ''}` +
           (other.length ? `\n⚠ 저장된 호기: ${other.join(' · ')} — 지금 고른 호기는 ${tl || '(없음)'} 입니다.` : '') +
-          `\n\n덮어쓰기 — 지금 고른 호기 · 지금 기준으로 다시 저장합니다(같은 비행이라 겹쳐 쌓이지 않습니다).\n건너뛰기 — 저장한 기록을 그대로 두고 저장한 대로 엽니다.`,
+          `\n\n덮어쓰기 — 지금 고른 호기 · 지금 기준으로 다시 저장합니다(같은 비행이라 겹쳐 쌓이지 않습니다).\n건너뛰기 — 저장한 기록을 그대로 두고 저장한 대로 엽니다.` +
+          (batch ? '\n\n📁 폴더의 나머지 비행에도 같은 답을 씁니다.' : ''),
           { okText: '덮어쓰기', cancelText: '건너뛰기' });
+        if (batch) batch.ow.v = !!ow;
         if (!ow) dup.forEach(F => { const m = had.get(F.id), t = m.sum.tail; skip.add(F.id); if (t && t !== F.tail) { if (F.name.startsWith(F.tail + ' ')) F.name = t + F.name.slice(F.tail.length); F.tail = t; } });
       }
     }
@@ -234,10 +243,32 @@
     const put = R.flights.filter(F => !skip.has(F.id));
     let sv = { idb: false, dir: undefined, err: save ? '' : '🔒 기록 비밀번호를 넣지 않음' };
     if (save && put.length) try { sv = await mtStoreSave(put, { lock }); } catch (e) { _swallow(e); sv.err = e.message; }
+    if (batch) { const n = batch.n; n.f += R.flights.length; n.skip += skip.size; n.put += put.length; if (put.length && !mtStoreWhere(sv)) n.fail += put.length; n.sv = sv; return R.flights.length; }
     _mtRender();
     const e = _mtF().A.ev, nx = e.filter(x => x.lv === 'exc').length, nv = R.flights.reduce((s, f) => s + (f.V ? f.V.n : 0), 0), at = mtStoreWhere(sv);
     _mtSay(`${tl ? `호기 ${tl} — ` : ''}${R.flights.length}개 비행을 읽었습니다(${R.flights.map(f => f.name).join(' · ')}) — 초과 ${nx} · 주의 ${e.length - nx}${nv ? ` · 🌀 진동 자료 ${nv}건` : ''} — ${skip.size ? `이미 저장한 ${skip.size}개는 그대로 두었습니다 — ` : ''}${!put.length && skip.size ? '' : at ? `💾 ${at}에 날짜별로 저장했습니다(📅 기록 조회 · 📉 엔진 추세)` : `⚠ 저장하지 못했습니다${sv.err ? '(' + sv.err + ')' : ''} — 💾 기록 저장을 누르세요`}${R.bad.length ? '\n못 읽음: ' + R.bad.join(' · ') : ''}`, !at && put.length > 0);
     return R.flights.length;
+  }
+  // 📁 폴더 통째로(하위 폴더까지) — 폴더(HUMS 내려받기 하나) · zip 마다 한 묶음으로 나눠 MT_DIR_STEP 묶음씩 차례로 읽고 저장한다
+  //   (한 해치를 한꺼번에 메모리에 올리지 않게) · 비밀번호는 한 번 · 이미 저장한 비행은 한 번 묻고 모두에 같은 답 · 끝나면 마지막 묶음의 비행이 열려 있다
+  const MT_DIR_STEP = 8;
+  async function _mtLoadDir(files) {
+    if (!MT_AC[_mt.ac]) { _mtSay('이 기종의 HUMS 형식은 아직 준비 중입니다 — KUH-1CG 흰수리를 고르세요.', true); return 0; }
+    const U = humsUnits(files);
+    if (!U.length) { _mtSay('고른 폴더(하위 폴더 포함)에서 HUMS 파일(MFLIT.HSD · zip)을 찾지 못했습니다.', true); return 0; }
+    const lock = await mtPwAsk('저장'), batch = { lock, ow: {}, n: { f: 0, skip: 0, put: 0, fail: 0, bad: [], sv: null } }, n = batch.n;
+    for (let i = 0; i < U.length; i += MT_DIR_STEP) {
+      _mtSay(`📁 폴더를 읽는 중 — HUMS 묶음 ${Math.min(i + MT_DIR_STEP, U.length)}/${U.length} · 비행 ${n.f}개`);
+      await _mtLoad(U.slice(i, i + MT_DIR_STEP).flat(), { ask: true, batch });
+    }
+    _mtRender();
+    if (!n.f) { _mtSay(`📁 HUMS 묶음 ${U.length}개에서 비행을 찾지 못했습니다.${n.bad.length ? '\n' + n.bad.slice(0, 5).join('\n') : ''}`, true); return 0; }
+    const tl = mtTl(), at = lock ? mtStoreWhere(n.sv || {}) : '';
+    _mtSay(`📁 ${tl ? `호기 ${tl} — ` : ''}폴더에서 HUMS 묶음 ${U.length}개 · 비행 ${n.f}개를 읽었습니다` +
+      (n.skip ? ` — 이미 저장한 ${n.skip}개는 그대로 두었습니다` : '') +
+      (!lock ? ' — 🔒 기록 비밀번호를 넣지 않아 저장하지 않았습니다(보기만)' : n.put ? (n.fail ? ` — ⚠ ${n.fail}개를 저장하지 못했습니다` : ` — 💾 ${n.put}개를 ${at || '이 기기 보관함'}에 날짜별로 저장했습니다(📅 기록 조회 · 📉 엔진 추세)`) : '') +
+      (n.bad.length ? `\n못 읽음 ${n.bad.length}: ` + n.bad.slice(0, 5).join(' · ') + (n.bad.length > 5 ? ' …' : '') : ''), !!(n.fail || (!lock && n.f)));
+    return n.f;
   }
   // 비행들을 열어 둔 목록에 넣고(같은 비행은 새 것으로) 마지막 것을 고른다 — HUMS 열기 · 📅 기록 조회(80j)
   function _mtAdd(Fs) {
@@ -271,7 +302,7 @@
       ${ok && un >= 2 ? `<button type="button" class="mt-btn" data-mt="saveall" title="열어 둔 비행 가운데 아직 기록하지 않은 ${un}개를 모두 저장">💾 모두 ${un}</button>` : ''}
       ${ok && F ? '<button type="button" class="mt-btn" data-mt="rp:print" title="이 비행을 A4 한 장 보고서로(🖨 인쇄 / PDF 저장)">🖨 보고서</button>' : ''}
       ${ok && (F || MT_NOF.has(_mt.tab)) ? '<button type="button" class="mt-btn" data-mt="snap" title="지금 탭을 그림(PNG)으로 저장 — 공유용">🖼 그림 저장</button>' : ''}
-      ${ok ? '<button type="button" class="mt-btn" data-mt="open">📂 HUMS 열기</button>' : ''}
+      ${ok ? '<button type="button" class="mt-btn" data-mt="open">📂 HUMS 열기</button><button type="button" class="mt-btn" data-mt="opendir" title="연도 · 날짜별로 모아 둔 HUMS 폴더를 골라 그 아래 하위 폴더의 HUMS 까지 모두 읽습니다">📁 폴더 열기</button>' : ''}
       <span class="mt-fs" role="group" aria-label="글씨 크기"><span class="mt-dim">글씨</span><span class="mt-fs-g"><button type="button" data-mt="fs:-" title="글씨 작게" aria-label="글씨 작게">−</button><button type="button" class="mt-fs-v" data-mt="fs:0" title="글씨 크기 — 누르면 100%">100%</button><button type="button" data-mt="fs:+" title="글씨 크게" aria-label="글씨 크게">＋</button></span></span>
       <button type="button" class="mt-btn mt-x" data-mt="x" title="닫고 시작 화면으로(Esc)">✕ 처음 화면</button></div>
     ${_mtTlHtml()}
@@ -347,7 +378,9 @@
   function _mtDropHtml() {
     return `<div class="mt-drop" data-mt="open"><b>📂 HUMS 자료를 여세요</b>
       HUMS 폴더를 묶은 <b style="display:inline;font-size:inherit">zip</b>, 또는 <b style="display:inline;font-size:inherit">MFLIT.HSD</b>(+ INDEX.INX · IDENT.HSD)를 여기에 끌어 놓거나 눌러 고릅니다.<br>
-      여러 비행(zip 여러 개)을 함께 고르면 모두 읽고, 한 MFLIT 에 비행이 여럿이면 나눠 읽습니다.</div>
+      여러 비행(zip 여러 개)을 함께 고르면 모두 읽고, 한 MFLIT 에 비행이 여럿이면 나눠 읽습니다.<br>
+      연도 · 날짜별 폴더에 모아 두었다면 <b style="display:inline;font-size:inherit">📁 폴더 열기</b>(또는 폴더를 끌어 놓기)로 그 아래 하위 폴더의 HUMS 까지 한 번에 읽습니다.</div>
+    ${_mtDirOk() ? '<div style="text-align:center;margin-top:8px"><button type="button" class="mt-btn" data-mt="opendir">📁 HUMS 폴더 열기(하위 폴더까지)</button></div>' : ''}
     <div class="mt-grid" style="margin-top:12px">
       <div class="mt-card"><h3>⚠ 한계 · 초과</h3>엔진마다 TQ(MGB 연속 · 5분 출력 · 70kt) · 한 엔진 출력 · 두 엔진 합 · TOT(T45) · NG · NP · NR 넘은 구간을 초과 · 주의로 표시합니다. TQ1 · TQ2 분할 그래프 · 시동 최고 TOT · 정지 전 식힘 · 고출력 사용 시간.</div>
       <div class="mt-card"><h3>🎯 비행 품질</h3>착륙 · 제자리 진입마다 접근 안정(강하율 · 경사 · 속도 · 토크 변화 · 접지) 점수, 제자리마다 위치 · 고도 · 토크 흔들림 점수 — 교관 평가용.</div>
@@ -363,6 +396,7 @@
   // ── 누름 ──
   function _mtClick(k, b) {
     if (k === 'open') { _mtPick('hums'); return; }
+    if (k === 'opendir') { _mtPick('dir'); return; }
     if (k === 'save') { mtRecSave([_mtF()]); return; }
     if (k === 'saveall') { const ids = new Set(mtTrendAll().map(s => s.id)), tl = mtTl(); mtRecSave(_mt.F.filter(f => (!tl || f.tail === tl) && !ids.has(f.id))); return; }
     if (k === 'tl+') { const i = _mtWin.el().querySelector('[data-mtin="tl"]'); mtTlAdd(i && i.value); return; }
@@ -428,7 +462,9 @@
     });
     w.addEventListener('dragover', e => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); w.classList.add('mt-dragging'); } });
     w.addEventListener('dragleave', e => { if (e.target === w || !w.contains(e.relatedTarget)) w.classList.remove('mt-dragging'); });
-    w.addEventListener('drop', e => { e.preventDefault(); w.classList.remove('mt-dragging'); const f = e.dataTransfer ? Array.from(e.dataTransfer.files || []) : []; if (f.length) _mtLoad(f, { ask: true }); });
+    w.addEventListener('drop', e => { e.preventDefault(); w.classList.remove('mt-dragging');
+      const D = humsDropFiles(e.dataTransfer); if (D) { D.then(f => _mtLoadDir(f)).catch(_swallow); return; }   // 폴더를 끌어 놓으면 하위 폴더까지
+      const f = e.dataTransfer ? Array.from(e.dataTransfer.files || []) : []; if (f.length) _mtLoad(f, { ask: true }); });
     // 시계열 캔버스 — 끌어 구간 확대 · 눌러(또는 마우스를 올려) 커서
     w.addEventListener('pointerdown', e => {
       if (e.target.id !== 'mt-ts' || !_mtF()) return;
@@ -888,5 +924,5 @@
     <div class="mt-note">바꾼 값은 이 기기에만 남고(주황 테두리), 바꾸면 열어 둔 비행을 모두 다시 분석합니다. 엔진 한계 기본값은 앱 안의 한 곳(교범 FLM MGB 표 · FADEC · PIP EXCEEDANCE)에서 가져옵니다 —
       NG · NP 한계는 교범에 수치가 없어 시뮬레이터 값이고, 비행 품질 기준은 교관 평가를 위한 기본값입니다. 부대 기준에 맞춰 고쳐 쓰세요.</div></div>`;
   }
-  Object.assign(self, { MT_FLEET_KEY, mtFleet, mtTl, mtTlGo, mtTlAdd, mtTlDel, mtTlRen, MT_TABS, MT_C1, MT_C2, MT_NOF, _mt, _mtWin, mtShow, mtClose, mtKey, _mtSay, _mtF, _mtHms, _mtMs, _mtR, _mtLvHtml, _mtScHtml, _mtPick, _mtLoad, _mtAdd, MT_FLIGHTS_MAX, _mtReanalyze, _mtRender, _mtBody, _mtClick, mtFont, _mtGo, _mtIdx, _mtWithTail, MT_LANES, _mtTsLanes, MT_PAGE, MT_TR });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { MT_FLEET_KEY, mtFleet, mtTl, mtTlGo, mtTlAdd, mtTlDel, mtTlRen, MT_TABS, MT_C1, MT_C2, MT_NOF, _mt, _mtWin, mtShow, mtClose, mtKey, _mtSay, _mtF, _mtHms, _mtMs, _mtR, _mtLvHtml, _mtScHtml, _mtPick, _mtLoad, _mtLoadDir, _mtAdd, MT_FLIGHTS_MAX, _mtReanalyze, _mtRender, _mtBody, _mtClick, mtFont, _mtGo, _mtIdx, _mtWithTail, MT_LANES, _mtTsLanes, MT_PAGE, MT_TR });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();

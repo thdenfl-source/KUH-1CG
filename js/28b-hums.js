@@ -200,13 +200,14 @@
 
   // ── 파일 받기 — zip(HUMS 폴더 통째) · MFLIT.HSD(+ INDEX.INX) ──
   const _hums = { H: null, name: '', src: null };
-  // 파일 묶기 — zip 마다 한 묶음(그 안의 MFLIT · INDEX · IDENT) · 낱 파일은 모두 한 묶음
+  // 파일 묶기 — zip 마다 한 묶음(그 안의 MFLIT · INDEX · IDENT) · 낱 파일은 폴더마다 한 묶음(📁 폴더 열기 · 폴더 끌어 놓기 — 하위 폴더까지 ·
+  //   폴더 경로는 webkitRelativePath 또는 humsDir) · 경로가 없는 낱 파일은 모두 한 묶음
   //   → { groups: [{ name, mflit, index, ident, vib, logs, files, fileTime }], err } (MFLIT 이 없는 묶음은 뺀다 · 하나도 없으면 err · vib = 진동 파일들 또는 null)
   // HUMS 폴더에서 읽는 파일 — 비행 자료(MFLIT · INDEX · IDENT) + 진동(로터 RTB · 구동계 TRN · 엔진 ENG — 자동 ACI · 손 MCI · 🔧 정비 🌀 진동 80d-maint-vib.js)
   //   + HUMS 자체 기록(STATUS 이착륙 사건 · ERROR 오류 · ALERT 경보 · CONFIG 설정 — 🔧 정비 🩺 HUMS 상태 80h-maint-report.js)
   const HUMS_TAKE = /^(MFLIT\.HSD|INDEX\.INX|IDENT\.HSD|(RTB|TRN|ENG)[AM]CI\.HSD|(STATUS|ERROR|ALERT|CONFIG)\.HSD)$/;
   async function humsGather(files) {
-    const G = [], loose = { name: '', P: {}, fileTime: 0 };
+    const G = [], L = new Map();
     const take = (P, n, data) => { const k = String(n).split(/[\\/]/).pop().toUpperCase(); if (HUMS_TAKE.test(k) && !P[k]) P[k] = data; };
     for (const f of Array.from(files || [])) {
       if (/\.zip$/i.test(f.name)) {
@@ -214,14 +215,44 @@
         const z = await JSZip.loadAsync(f), P = {}; let fileTime = f.lastModified || Date.now();
         for (const [n, ent] of Object.entries(z.files)) if (!ent.dir && HUMS_TAKE.test(n.split('/').pop().toUpperCase())) { take(P, n, await ent.async('uint8array')); if (ent.date) fileTime = +ent.date; }
         G.push({ name: f.name, P, fileTime });
-      } else { take(loose.P, f.name, new Uint8Array(await f.arrayBuffer())); if (!loose.name) { loose.name = f.name; loose.fileTime = f.lastModified || Date.now(); } }
+      } else {
+        const k = String(f.name).toUpperCase(); if (!HUMS_TAKE.test(k)) continue;   // HUMS 파일만 읽는다(폴더 안의 다른 파일은 열지 않는다)
+        const dir = humsDirOf(f); let g = L.get(dir); if (!g) L.set(dir, g = { name: dir || f.name, P: {}, fileTime: f.lastModified || Date.now() });
+        if (!g.P[k]) g.P[k] = new Uint8Array(await f.arrayBuffer());
+      }
     }
-    if (loose.name) G.push(loose);
+    G.push(...L.values());
     const vib = P => { const o = {}; for (const [k, f] of [['rtb', 'RTBACI'], ['trn', 'TRNACI'], ['eng', 'ENGACI'], ['rtbM', 'RTBMCI'], ['trnM', 'TRNMCI'], ['engM', 'ENGMCI']]) if (P[f + '.HSD']) o[k] = P[f + '.HSD']; return Object.keys(o).length ? o : null; };
     const logs = P => { const o = {}; for (const k of ['STATUS', 'ERROR', 'ALERT', 'CONFIG']) if (P[k + '.HSD']) o[k.toLowerCase()] = P[k + '.HSD']; return Object.keys(o).length ? o : null; };
     const groups = G.filter(g => g.P['MFLIT.HSD']).map(g => ({ name: g.name, mflit: g.P['MFLIT.HSD'], index: g.P['INDEX.INX'] || null, ident: g.P['IDENT.HSD'] || null, vib: vib(g.P), logs: logs(g.P),
       files: Object.keys(g.P).sort(), fileTime: g.fileTime }));
     return { groups, err: groups.length ? '' : 'HUMS 비행 자료(MFLIT.HSD)를 찾지 못했습니다.\nHUMS 폴더를 묶은 zip 이나 MFLIT.HSD 를 고르세요.' };
+  }
+  // 파일이 든 폴더 경로(📁 폴더 열기 — webkitRelativePath · 끌어 놓은 폴더 — humsDir) · 없으면 ''
+  function humsDirOf(f) { const p = String(f.humsDir || f.webkitRelativePath || ''); return p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''; }
+  // 고른 · 끌어 놓은 파일을 HUMS 한 묶음(폴더 하나 · zip 하나)씩 나눈다 → [[파일 …] …](경로 차례) — 폴더를 통째로 읽을 때 몇 묶음씩 차례로(80b _mtLoadDir)
+  function humsUnits(files) {
+    const M = new Map();
+    for (const f of Array.from(files || [])) {
+      const zip = /\.zip$/i.test(f.name); if (!zip && !HUMS_TAKE.test(String(f.name).toUpperCase())) continue;
+      const k = zip ? humsDirOf(f) + '/' + f.name + '\u0000' + M.size : humsDirOf(f);
+      (M.get(k) || M.set(k, []).get(k)).push(f);
+    }
+    return [...M.entries()].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(e => e[1]);
+  }
+  // 끌어 놓은 것(폴더 포함)을 파일로 — 폴더면 하위 폴더까지 모두(webkitGetAsEntry) · 파일마다 humsDir 에 경로
+  //   drop 이벤트 안에서 곧바로 불러야 한다(이벤트가 끝나면 항목이 비므로 entry 를 먼저 모은다) → Promise<[File …]> · 폴더가 없으면 null
+  function humsDropFiles(dt) {
+    const E = [...((dt && dt.items) || [])].map(it => it.kind === 'file' && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null);
+    if (!E.some(e => e && e.isDirectory)) return null;
+    const out = [], file = (e, p) => new Promise(ok => e.file(f => { try { f.humsDir = p ? p + '/' + f.name : f.name; } catch (x) { _swallow(x); } out.push(f); ok(); }, () => ok()));
+    const dir = async (e, p) => {
+      const r = e.createReader(), all = [];
+      for (;;) { const b = await new Promise(ok => r.readEntries(ok, () => ok([]))); if (!b.length) break; all.push(...b); }   // 한 번에 100개씩 — 빌 때까지
+      for (const c of all) await walk(c, p);
+    };
+    const walk = (e, p) => !e ? null : e.isDirectory ? dir(e, p ? p + '/' + e.name : e.name) : file(e, p);
+    return (async () => { for (const e of E) await walk(e, ''); return out; })();
   }
   // 기체 번호 — IDENT.HSD 글자에서(예: KUH 1001)
   function humsTail(ident) { return ident ? (String.fromCharCode(...ident.slice(0, 4096)).match(/KUH[_ -]?\d{3,}/) || [''])[0] : ''; }
@@ -320,5 +351,5 @@
         e => { _swallow(e); if (sp) sp.textContent = '정비 프로그램을 읽지 못했습니다 — 인터넷 연결을 확인하고 다시 누르세요'; });
     });
   });
-  Object.assign(self, { HUMS_F, _humsBits, humsParse, humsSessions, _humsRotTq, humsShow, humsDbfQueue, _hums, humsGather, humsTail, humsFromFiles, humsPick, dbfPickAny, maintOpen });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { HUMS_F, _humsBits, humsParse, humsSessions, _humsRotTq, humsShow, humsDbfQueue, _hums, humsGather, humsDirOf, humsUnits, humsDropFiles, humsTail, humsFromFiles, humsPick, dbfPickAny, maintOpen });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();
