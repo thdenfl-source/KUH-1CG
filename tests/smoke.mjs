@@ -4,6 +4,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -215,6 +216,19 @@ try {
       return out;
     });
     ok(c.panes === 2 && c.cv.every(Boolean) && c.tail && c.tr === 2 && c.off, `⇆ 2분할 비교 — 두 쪽 · 그림 둘 · 엔진 추세도 · 끄기 ${JSON.stringify(c)}`);
+    // 📁 폴더 열기 — 하위 폴더까지(폴더마다 한 묶음 · HUMS 가 아닌 파일은 건너뜀)
+    const fd = path.join(os.tmpdir(), 'kuh-hums-dir-' + process.pid), fl = await p.evaluate(() => {
+      const out = [], b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
+      for (let k = 0; k < 9; k++) { const f = humsFakeMake({ day: [2025, 3, 1 + k], ses: 40 + k, hour: 9 }), d = `2025/03/${1 + k}${k === 8 ? '/a/b' : ''}`; out.push([d + '/MFLIT.HSD', b64(f.u8)], [d + '/IDENT.HSD', b64(f.ident)]); }
+      return out; });
+    for (const [rel, b] of fl) { const f = path.join(fd, 'HUMS', rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(b, 'base64')); }
+    fs.writeFileSync(path.join(fd, 'HUMS', 'note.txt'), 'x');
+    const n0 = await p.evaluate(() => { self.mtPwAsk = async () => ({ s: 'test', h: 'test' }); _mt.msg = ''; return mtStoreList().length; });
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#mt-wrap .mt-top [data-mt="opendir"]')]); await fc.setFiles(path.join(fd, 'HUMS'));
+    await p.waitForFunction(() => /📁 .*비행 9개를 읽었습니다/.test(_mt.msg), null, { timeout: 60000 }).catch(() => {});
+    const dr = await p.evaluate(() => ({ msg: _mt.msg, n: mtStoreList().length }));
+    fs.rmSync(fd, { recursive: true, force: true });
+    ok(dr.n - n0 === 9 && /비행 9개/.test(dr.msg), `📁 폴더 열기 — 하위 폴더 9곳의 비행 9개 ${JSON.stringify({ ...dr, n0 })}`);
     ok(!p.errs.length, `페이지 오류 없음 ${p.errs.join(' | ')}`);
     await p.close();
   }
