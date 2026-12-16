@@ -196,6 +196,18 @@
     _mtSay(`📅 저장한 비행 ${Fs.length}개를 열었습니다(${Fs.map(F => F.name).join(' · ')})${bad.length ? ` · 열지 못함 ${bad.length}` : ''}.`);
     return Fs.length;
   }
+  // 🔄 저장한 비행 다시 분석(80m 🏥 · 분석 강화) — 원자료를 지금 판으로 다시 분석해 엔진 추세 요약을 고친다(새 분석 값 s.ana 등) → { ok, bad }
+  async function mtStoreResum(ids, prog) {
+    const fx = mtTailFixer(), out = []; let ok = 0, bad = 0;
+    for (let k = 0; k < ids.length; k++) {
+      let F = null; try { F = await _msGet(ids[k]); } catch (e) { _swallow(e); }
+      if (F) { try { const t = fx(F.tail); if (t) F.tail = t; F.A = mtAnalyze(F.H); F.sum = mtSummary(F, F.A); out.push(F.sum); ok++; } catch (e) { _swallow(e); bad++; } } else bad++;
+      if (out.length >= 20) mtTrendPutAll(out.splice(0));
+      if (prog && (k % 5 === 4 || k === ids.length - 1)) { prog(k + 1, ids.length); await new Promise(r => setTimeout(r, 0)); }
+    }
+    if (out.length) mtTrendPutAll(out);
+    return { ok, bad };
+  }
   // 보관함에서 지우기(80c mtRecDel 이 부른다 — 엔진 추세 · 기록 폴더 파일과 함께)
   async function mtStoreDel(id) {
     const had = _ms.list.some(m => m.id === id); _ms.list = _ms.list.filter(m => m.id !== id);
@@ -306,5 +318,5 @@
     else if (a === 'sy') await mtSyncClick(x);
     else if (a === 'tl') { if (!mtTlGo(x)) mtTlAdd(x); }
   }
-  Object.assign(self, { mtStoreInit, mtStorePack, mtStoreUnpack, mtStoreSave, mtStoreWhere, mtStoreList, mtStoreOpen, mtStoreDel, mtStoreRetail, mtStoreMetaBack, mtStoreSum, mtStoreLock, mtStoreRelock, mtStoreDirSync, mtArHtml, mtArDropHtml, mtArClick });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
+  Object.assign(self, { mtStoreInit, mtStorePack, mtStoreUnpack, mtStoreSave, mtStoreWhere, mtStoreList, mtStoreOpen, mtStoreResum, mtStoreDel, mtStoreRetail, mtStoreMetaBack, mtStoreSum, mtStoreLock, mtStoreRelock, mtStoreDirSync, mtArHtml, mtArDropHtml, mtArClick });   // 내놓는 이름 — 다른 파일 · 검사 · 화면이 쓴다(tools/scope-wrap.mjs 가 고친다)
 })();

@@ -216,6 +216,30 @@ try {
       return out;
     });
     ok(c.panes === 2 && c.cv.every(Boolean) && c.tail && c.tr === 2 && c.off, `⇆ 2분할 비교 — 두 쪽 · 그림 둘 · 엔진 추세도 · 끄기 ${JSON.stringify(c)}`);
+    // 🏥 기체 건강 · 🔬 계통 분석 · 🌀 로터 · 구동계(분석 강화 20가지) — 쌓인 요약으로 카드 · 판정 · 그림 · 정비 기록 · 진단 길잡이
+    const an = await p.evaluate(async () => {
+      const t = mtTl() + ' A', raf = () => new Promise(r => requestAnimationFrame(r)), q = s => document.querySelectorAll('#mt-body ' + s);
+      mtTrendPutAll(anaFakeSums({ ...mtTrendAll()[0], tail: t }));
+      _mt.trTail = t; _mt.tab = 'hl'; _mtRender(); await raf();
+      const out = { cards: q('.hl-c').length, e1: (document.querySelector('#mt-body [data-mt="hl:sys:e1"] em') || {}).textContent || '', cal: q('.hl-cal button').length, map: q('.hl-map td.hl-cell').length, an: q('#mt-hl-an').length };
+      document.querySelector('#mt-body [data-mt="hl:sys:e1"]').click(); await raf();
+      out.det = q('canvas[id^="mt-hl-m"]').length;
+      const tt = mtTrendAll().filter(s => s.tail === t), at = tt[tt.length - 6].t0 - 3600e3, w = document.getElementById('mt-wrap');
+      w.querySelector('[data-mtxin="t"]').value = new Date(at - new Date(at).getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+      w.querySelector('[data-mtxin="sys"]').value = 'e1'; w.querySelector('[data-mtxin="txt"]').value = '1번 엔진 압축기 세척';
+      w.querySelector('[data-mt="hl:mxadd"]').click(); await raf();
+      out.mx = mxLog().filter(e => e.tail === t).length; out.ba = [...q('.mt-card')].find(e => /정비 기록 · 정비 앞뒤/.test(e.textContent))?.querySelector('table')?.textContent || '';
+      out.ls = !!localStorage.getItem('kuh.mtMx');
+      for (const s of ['eng', 'oil', 'use', 'sen', 'af']) { _mt.tab = 'an'; mtAnClick('sec:' + s); await raf(); out['an_' + s] = q('canvas[id^="mt-an-"]').length; }
+      for (const s of ['pol', 'bl', 'map', 'gm', 'cd', 'dx']) { _mt.tab = 'ra'; mtRaClick('sec:' + s); await raf(); out['ra_' + s] = q('.mt-card').length; }
+      out.dx = [...q('.ra-dx b')].map(e => e.textContent).join(' | ');
+      mtRaClick('sec:map'); await raf(); out.loc = q('.ra-map g.lc').length;
+      return out;
+    });
+    ok(an.cards === 10 && /주의|초과|관찰/.test(an.e1) && an.cal > 0 && an.map >= 10 && an.an === 1 && an.det >= 4, `🏥 기체 건강 — 계통 카드 10 · 1번 엔진 '${an.e1}' · 달력 · 호기 × 계통 · 이상 점수 · 자세히 그림 ${an.det}`);
+    ok(an.mx === 1 && an.ls && /세척/.test(an.ba) && /→/.test(an.ba), `🔧 정비 기록 — kuh.mtMx 에 저장 · 정비 앞뒤 견줌 ${an.ba.slice(0, 120)}`);
+    ok(an.an_eng >= 10 && an.an_oil >= 6 && an.an_use >= 3 && an.an_sen === 5 && an.an_af === 6, `🔬 계통 분석 — 갈래마다 그림 ${JSON.stringify(Object.fromEntries(Object.entries(an).filter(([k]) => k.startsWith('an_'))))}`);
+    ok(an.ra_pol >= 2 && an.ra_bl >= 1 && an.ra_gm >= 1 && an.ra_cd >= 3 && an.loc === 11 && /엔진 성능|행어/.test(an.dx), `🌀 로터 · 구동계 — 극좌표 · 블레이드 · 구동계 지도 ${an.loc}곳 · 행렬 · 조건 · 진단 '${an.dx}'`);
     // 📁 폴더 열기 — 하위 폴더까지(폴더마다 한 묶음 · HUMS 가 아닌 파일은 건너뜀)
     const fd = path.join(os.tmpdir(), 'kuh-hums-dir-' + process.pid), fl = await p.evaluate(() => {
       const out = [], b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };

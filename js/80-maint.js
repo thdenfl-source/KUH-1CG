@@ -336,7 +336,7 @@
       dTgt: Object.fromEntries(Object.entries(D).map(([k, a]) => [k, r1(_mtMed(a))])), split: { m: r1(A.split.m || 0), sd: r1(A.split.sd || 0) },
       appr: m(A.appr.map(a => a.score)), hov: m(A.hov.map(h => h.score)), vib: mtVibSum(F),
       pm: A.eng ? mtPerfSum(F, A.L) : null, ffr: A.eng ? mtFfSum(F, A) : null, oil: A.eng ? mtOilSum(F) : null,   // 🔥 OAT 보정 · PERF 대비 · 오일(80f-maint-eng.js)
-      tr: mtTnSum(F, A) };   // 🛟 자동회전 · 한 엔진 훈련 점수(80g-maint-train.js)
+      tr: mtTnSum(F, A), ana: mtAnaSum(F, A) };   // 🛟 자동회전 · 한 엔진 훈련 점수(80g-maint-train.js) · 🔬 계통 요약(80n-maint-ana.js — 분석 강화)
   }
   // ── KUH-1CG 저장소 — 누적 추세 관리 ──
   //   이 프로그램의 목적은 추세 분석이다 — 엔진 추세(비행 요약)를 이 기기 IndexedDB 'kuhTrend' 에 상한 없이 쌓는다.

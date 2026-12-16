@@ -131,7 +131,7 @@ function _lsFullSay() {
 // ── (KUH-1CG 저장소) 정비 · HUMS 자료 키를 shinesong 과 나눈다 — 같은 github.io 주소라 localStorage 를 함께 쓰므로,
 //   shinesong 이 업데이트되며 같은 키를 고치거나 지워도(호기 목록의 바꾼 이름 · 비행시간 200 상한 등) 이 앱 자료는 그대로 남게
 //   'kuh.' 를 붙인 키에 따로 둔다. 처음 한 번 옛 키 값을 복사한다(옛 키는 shinesong 몫 — 지우지 않는다).
-const LS_KUH = new Set(['mtCfg', 'mtEval', 'mtFleet', 'mtHours', 'mtPw', 'mtRtb', 'mtSync', 'mtFont', 'backupLastAt', 'backupCnt', 'backupNag']);
+const LS_KUH = new Set(['mtMx', 'mtCfg', 'mtEval', 'mtFleet', 'mtHours', 'mtPw', 'mtRtb', 'mtSync', 'mtFont', 'backupLastAt', 'backupCnt', 'backupNag']);
 const _lsK = k => LS_KUH.has(k) ? 'kuh.' + k : k;
 (() => { try { if (localStorage.getItem('kuh.lsSplit')) return;
   LS_KUH.forEach(k => { const v = localStorage.getItem(k); if (v !== null && localStorage.getItem('kuh.' + k) === null) localStorage.setItem('kuh.' + k, v); });
