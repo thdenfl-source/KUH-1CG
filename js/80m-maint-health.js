@@ -305,7 +305,7 @@
   function mtHlDraw() {
     const { tail } = mxTail(), rows = mxRows(tail); if (!rows.length) return;
     const S = mxSys(rows), sel = S.find(s => s.k === _mx.sys);
-    mt3dDraw('hl');   // 🚁 입체 기체(80p)
+    mt3dDraw('hl');   // 🚁 입체 기체(80q)
     if (sel) sel.ms.slice(0, sel.k === 'dt' ? 12 : 10).forEach((m, i) => mxChart(`mt-hl-m${i}`, rows, [{ v: m.v, n: m.n }], { lim: m.lim, band: true, tail }));
     const AN = mxAnom(rows, S);
     mxChart('mt-hl-an', rows, [{ v: AN.map(a => a.score), n: '이상 점수', cf: y => mxScC(y) }], { bar: true, tail });
@@ -313,7 +313,7 @@
   async function mtHlClick(v, b) {
     const i = v.indexOf(':'), a = i < 0 ? v : v.slice(0, i), x = i < 0 ? '' : v.slice(i + 1);
     if (a === 'sys') { _mx.sys = _mx.sys === x ? '' : x; _mtBody(); }
-    else if (a === 'v3' || a === 's3') mt3dClick('hl', a, x);   // 🚁 입체 기체(80p) — 보기 · 센서
+    else if (a === 'v3' || a === 's3') mt3dClick('hl', a, x);   // 🚁 입체 기체(80q) — 보기 · 센서
     else if (a === 'pick') { const [t, s] = x.split('|'); _mt.trTail = t; _mx.sys = s || ''; _mtBody(); }
     else if (a === 'mxadd') _mxLogAdd();
     else if (a === 'mxdel') _mxLogDel(x, b);
@@ -339,7 +339,7 @@
     else if (a === 'ra') mtRaSet(key, v, el);
   }
   const mtHlSys = () => _mx.sys;
-  function mtHlPick(k) { _mx.sys = k || ''; _mtBody(); }   // 🚁 입체 기체에서 센서를 누르면 그 계통으로(80p)
+  function mtHlPick(k) { _mx.sys = k || ''; _mtBody(); }   // 🚁 입체 기체에서 센서를 누르면 그 계통으로(80q)
   function mtXClick(a, v, b) { if (a === 'hl') mtHlClick(v, b); else if (a === 'an') mtAnClick(v, b); else if (a === 'ra') mtRaClick(v, b); }
   Object.assign(self, { MX_LV, MX_COL, mxF, mxFloor, mxTail, mxRows, mxBarHtml, mxNoData, mxEval, mxLvHtml, mxVib, mxSys, mxAnom, mxLog, mtMxMarks, mxBeforeAfter, mxSpark, mxChart, mxMetHtml, mtHlHtml, mtHlDraw, mtHlClick, mtHlSys, mtHlPick, mtXSet, mtXClick });   // 내놓는 이름 — 80b(MT_PAGE hl · 고르기 · 누름) · 80n · 80o · 80l(🔧 표시)
 })();

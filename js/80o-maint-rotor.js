@@ -272,7 +272,7 @@
     const i = v.indexOf(':'), a = v.slice(0, i), x = v.slice(i + 1);
     if (a === 'sec' && RA_SEC.some(s => s[0] === x)) _ra.sec = x;
     else if (a === 'loc') _ra.loc = _ra.loc === x ? '' : x;
-    else if (a === 'v3' || a === 's3') { mt3dClick('ra', a, x); return; }   // 🚁 입체(80p)
+    else if (a === 'v3' || a === 's3') { mt3dClick('ra', a, x); return; }   // 🚁 입체(80q)
     else return;
     _mtBody();
   }
