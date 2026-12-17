@@ -98,7 +98,9 @@
   }
 
   // ══ 센서 · 장비 — [이름, [x,y,z], 계통들, 판정 열쇠(진동은 가속도계 번호 acc)] ══
-  const M3_SENS = [
+  // 처음 쓸 때 만든다 — 80d(MV_ACC_KO)가 읽히지 못해도 이 파일은 읽히게
+  let _m3Sens = null;
+  const _m3SensAll = () => _m3Sens || (_m3Sens = [
     // 진동 가속도계 24(MV_ACC 차례) — 판정은 그 가속도계의 진동 항목
     ...[[-0.45, -0.5, 2.95], [-0.45, 0.5, 2.95], [0.35, -0.42, 2.9], [0.35, 0.42, 2.9], [0.15, -0.62, 2.72], [0, 0.18, 3.18], [0, 0.2, 2.92], [0.15, 0.3, 2.6], [-1.25, 0.38, 2.98]]
       .map((p, i) => [MV_ACC_KO[i], p, i === 8 ? ['dt', 'oil'] : ['dt'], { acc: i + 1 }]),
@@ -121,7 +123,7 @@
     ['피토 · 정압(기수)', [5.95, 0.42, 1.6], ['sn'], { k: [] }], ['전파 고도계 안테나', [1.4, 0, 0.5], ['sn'], { k: ['sn:sxrs'] }], ['GPS 안테나', [-3.4, 0, 2.62], ['sn'], { k: ['sn:sxrs'] }],
     ['HUMS 장비(DAU)', [4.7, 0.35, 1.45], ['hm'], { k: ['hm:hfne', 'hm:hfna'] }],
     ['착륙 장치(착지 강하율)', [-1.3, 1.6, 0.75], ['af'], { k: ['af:hlmx'] }], ['콜렉티브(리깅 · 필요 동력)', [3.4, -0.55, 1.4], ['af'], { k: ['af:pwco', 'af:pwhv', 'af:pwcr'] }],
-  ];
+  ]);
   // 부위 → 판정에 쓰는 센서(부위 색 = 그 센서들 가운데 가장 나쁨 · 없으면 계통 색)
   const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
 
@@ -133,7 +135,7 @@
     S.forEach(s => s.ms.forEach(m => { if (m.k === 'bb') { const a = s.k === 'e1' ? 18 : 19; (accOf[a] || (accOf[a] = [])).push(m); return; }   // 엔진 진동 BB → 가속도계 18 · 19
       if (!/^(mr|tr|cp|en)\|/.test(m.k)) return; const V = lastVib(m.k); if (!V) return; const a = _mvAcc(V, m.k); (accOf[a] || (accOf[a] = [])).push(m); }));
     const worst = ms => ms.slice().sort((a, b) => (MX_LV[b.e.lv][3] - MX_LV[a.e.lv][3]) || ((Math.abs(b.e.z) || 0) - (Math.abs(a.e.z) || 0)));
-    return M3_SENS.map(([n, p, sys, o], i) => {
+    return _m3SensAll().map(([n, p, sys, o], i) => {
       const ms = worst(o.acc ? accOf[o.acc] || [] : (o.k || []).map(k => byKey[k]).filter(Boolean));
       const lv = ms.length ? ms[0].e.lv : '';
       return { i, n, p, sys, acc: o.acc || 0, ms, lv, sysLv: sys.map(k => (bySys[k] ? bySys[k].lv : '')) };

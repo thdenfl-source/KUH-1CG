@@ -1,6 +1,6 @@
 // VFR Flight Sim — Service Worker
 // 버전을 올리면 캐시가 갱신됩니다
-const CACHE = 'kuh-hums-v1021';
+const CACHE = 'kuh-hums-v1022';
 const TILE_CACHES = ['vfr-sat-tiles', 'vfr-dem-tiles', 'vfr-tiles'];
 // 관리 1 — 바뀐 파일만 받는다. 파일마다 내용 지문(SHA-256 앞 12자)을 여기에 적는다(tools/content-hash.mjs — 저장소는 gen-core · bump-cache 가,
 //   배포본은 stamp-cache 가 줄인 파일로 다시 적는다 · null 이면 예전처럼 다 받는다). 새 판을 담을 때 지문이 같은 파일은 옛 캐시에서 옮기고
@@ -130,14 +130,14 @@ const HASH = {
   "./js/80j-maint-store.js": "b7888135db37",
   "./js/80k-maint-lock.js": "a4d6580d8c92",
   "./js/80l-maint-vtr.js": "2257d4c7f485",
-  "./js/80m-maint-health.js": "c314376a85ec",
+  "./js/80m-maint-health.js": "b305ff6d3698",
   "./js/80n-maint-ana.js": "3f087656add5",
-  "./js/80o-maint-rotor.js": "fc739f0cf294",
-  "./js/80p-maint-3d.js": "3a88a81fc54c",
+  "./js/80o-maint-rotor.js": "b5c1bf353ed9",
+  "./js/80q-maint-3d.js": "15f370ff5989",
   "./js/32-callout.js": "d8396c0b5753",
   "./js/33-train4.js": "ca64bde22656",
   "./js/33c-tfcapt.js": "67c98a8c8b27",
-  "./js/34-infra.js": "e7d44fbe7a2e",
+  "./js/34-infra.js": "3cf6e07699ea",
   "./js/35-kuhgrip.js": "de9732bf7bf3",
   "./js/36-kuhsys.js": "4615965a7f77",
   "./js/36a-fire.js": "05faaa74194a",
@@ -333,7 +333,7 @@ const CORE  = [
   './js/80m-maint-health.js',
   './js/80n-maint-ana.js',
   './js/80o-maint-rotor.js',
-  './js/80p-maint-3d.js',
+  './js/80q-maint-3d.js',
   './js/32-callout.js',
   './js/33-train4.js',
   './js/33c-tfcapt.js',
