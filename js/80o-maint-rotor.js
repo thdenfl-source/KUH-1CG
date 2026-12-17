@@ -134,6 +134,7 @@
       ${RA_LOC.map(dot).join('')}</svg>`;
     const sel = RA_LOC.find(l => l[0] === _ra.loc), its = sel ? (by[sel[0]] || []).slice().sort((a, b) => (MX_LV[b.e.lv][3] - MX_LV[a.e.lv][3]) || ((b.e.z || 0) - (a.e.z || 0))) : [];
     return `<div class="mt-tools"><label>받은 때 <select data-mtx="ra.w"><option value="a" ${_ra.w === 'a' ? 'selected' : ''}>비행</option><option value="g" ${_ra.w === 'g' ? 'selected' : ''}>지상</option></select></label></div>
+    ${mt3dHtml('ra', mxSys(mxRows(mxTail().tail)), mxRows(mxTail().tail), '')}
     <div class="mt-card wide ra-map"><h3>⑮ 구동계 지도 — 자리마다 가장 나쁜 판정(${rows.length}비행 · 마지막 비행)</h3>${svg}
       <div class="mt-note">${['exc', 'cau', 'wat', 'ok'].map(k => `${MX_LV[k][0]} ${MX_LV[k][1]}`).join(' · ')} — 점을 누르면 그 자리의 지표를 아래에 보입니다. 꼬리 구동축 행어는 SO1(축 1회전 불균형) · 베어링(EB) 지표가 먼저 오릅니다.</div></div>
     ${sel ? `<div class="mt-card wide"><h3>${escHtml(sel[1])} — 지표 ${its.length}개</h3>${its.length ? `<div class="mt-grid">${its.slice(0, 8).map((c, i) => mxMetHtml(`mt-ra-loc${i}`, { n: _mvName(c.k), u: '', e: c.e })).join('')}</div>` : '<div class="mt-dim">이 자리의 진동 자료가 없습니다.</div>'}</div>` : ''}`;
@@ -224,7 +225,7 @@
     ['rd', m => m.k === 'rd', '런다운 짧아짐', '회전부 끌림 · 베어링', '엔진 회전부 손으로 돌려 보기 · 베어링 · 칩 디텍터'],
     ['acc', m => m.k === 'acc', '가속 응답 느려짐', '연료 조절(FMU) · 압축기 블리드 · 가변 베인', 'FADEC 기록 · 블리드 밸브 · 가변 베인 작동'],
     ['oil', m => /^oil/.test(m.k), '오일 계통', '오일 펌프 · 필터 막힘 · 베어링 틈 · 냉각기 · 센서', '오일 양 · 필터 · 칩 디텍터 · 오일 냉각기 · 압력 · 온도 센서'],
-    ['fuel', m => m.k === 'fqfqd' || m.k === 'ffd' || m.k === 'ffr', '연료 계통 · 계기', '연료 샘 · 연료량 계기 · 연료 흐름 계기 · 엔진 효율', '연료 계통 누설 · 연료량 · 연료 흐름 센서 교정'],
+    ['fuel', m => m.k === 'fqd' || m.k === 'ffd' || m.k === 'ffr', '연료 계통 · 계기', '연료 샘 · 연료량 계기 · 연료 흐름 계기 · 엔진 효율', '연료 계통 누설 · 연료량 · 연료 흐름 센서 교정'],
     ['sen', m => /^sx/.test(m.k), '센서 어긋남', 'T1 · P0 · NP · NR 픽업 · 전파 고도계', '🔬 📡 센서 교차 점검에서 어느 센서인지 · 배선 · 커넥터'],
     ['hums', m => /^hf/.test(m.k), 'HUMS 장비 결함', 'HUMS 센서 · 배선 · 장비', '🩺 HUMS 상태 · 🔬 HUMS 반복 결함 표'],
     ['pw', m => /^pw/.test(m.k), '필요 동력 · 리깅 변화', '로터 효율 · 리깅 · 무게중심 · TQ 센서', '로터 블레이드 앞전 · 조종 계통 리깅 · 무게 · 균형 기록'],
@@ -265,12 +266,13 @@
   }
   function mtRaDraw() {
     const { tail, rows } = _rows(); if (!rows.length) return;
-    if (_ra.sec === 'pol') _polDraw(rows); else if (_ra.sec === 'bl') _blDraw(rows, tail); else if (_ra.sec === 'map') _mapDraw(rows, tail); else if (_ra.sec === 'cd') _cdDraw(rows, tail);
+    if (_ra.sec === 'pol') _polDraw(rows); else if (_ra.sec === 'bl') _blDraw(rows, tail); else if (_ra.sec === 'map') { mt3dDraw('ra'); _mapDraw(rows, tail); } else if (_ra.sec === 'cd') _cdDraw(rows, tail);
   }
   function mtRaClick(v) {
     const i = v.indexOf(':'), a = v.slice(0, i), x = v.slice(i + 1);
     if (a === 'sec' && RA_SEC.some(s => s[0] === x)) _ra.sec = x;
     else if (a === 'loc') _ra.loc = _ra.loc === x ? '' : x;
+    else if (a === 'v3' || a === 's3') { mt3dClick('ra', a, x); return; }   // 🚁 입체(80p)
     else return;
     _mtBody();
   }
