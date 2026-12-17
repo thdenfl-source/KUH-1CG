@@ -167,6 +167,7 @@
     const X = i => (n < 2 ? (pl + pr) / 2 : pl + i / (n - 1) * (pr - pl)), Y = v => pb - (v - mn) / (mx - mn) * (pb - pt);
     g.strokeStyle = '#1e2a36'; g.lineWidth = d; for (let k = 0; k <= 4; k++) { const y = pt + (pb - pt) * k / 4; g.beginPath(); g.moveTo(pl, y); g.lineTo(pr, y); g.stroke(); }
     if (band) { g.fillStyle = 'rgba(143,166,182,.16)'; g.fillRect(pl, Y(band[2]), pr - pl, Math.max(1, Y(band[0]) - Y(band[2]))); g.strokeStyle = 'rgba(143,166,182,.5)'; g.beginPath(); g.moveTo(pl, Y(band[1])); g.lineTo(pr, Y(band[1])); g.stroke(); }
+    mtMxMarks(g, D.rows.map(r => r.t0), X, pt, pb, d, D.tail);   // 🔧 정비 기록(80m)
     if (rel) { g.strokeStyle = '#5a6a78'; g.setLineDash([4 * d, 3 * d]); g.beginPath(); g.moveTo(pl, Y(100)); g.lineTo(pr, Y(100)); g.stroke(); g.setLineDash([]); }
     if (lim > 0 && !rel) { g.strokeStyle = '#ff3a2a'; g.setLineDash([6 * d, 4 * d]); g.lineWidth = 1.5 * d; g.beginPath(); g.moveTo(pl, Y(lim)); g.lineTo(pr, Y(lim)); g.stroke(); g.setLineDash([]); }
     g.fillStyle = '#8fa6b6'; g.textAlign = 'right'; g.textBaseline = 'middle';

@@ -82,7 +82,7 @@
       const vE = get(o6, F.vE), vN = get(o6, F.vN), x = { vs: get(o6, F.vs), gsMs: Math.hypot(vE, vN) * NM2M / 3600, crs: (Math.atan2(vE, vN) * 180 / Math.PI + 360) % 360 };
       if (o66 >= 0) { x.ias = get(o66, F.ias); x.pit = get(o66, F.pit); x.bnk = get(o66, F.bnk); x.nr = get(o66, F.nr); x.ff1 = get(o66, F.ff1); x.ff2 = get(o66, F.ff2);
         const p0 = (get(o66, F.p01) + get(o66, F.p02)) / 2;   // 정압이 없는(0) 틀은 T1 도 없다 — 둘 다 빼 둔다
-        if (p0 > 5) { x.p0 = p0; x.t11 = get(o66, F.t11); x.t12 = get(o66, F.t12); } }
+        if (p0 > 5) { x.p0 = p0; x.p01 = get(o66, F.p01); x.p02 = get(o66, F.p02); x.t11 = get(o66, F.t11); x.t12 = get(o66, F.t12); } }   // P0 1 · 2 따로도(🔬 센서 교차 점검)
       // 토크(tq) — 두 엔진 가운데 높은 쪽(한계는 엔진마다 · 땅에서 한 엔진씩 거는 점검에서도 걸린 쪽이 보인다)
       if (o46 >= 0) { for (const k of HUMS_ENG) x[k] = get(o46, F[k]); x.coll = get(o46, F.coll); x.tq = Math.max(x.tq1, x.tq2); x.ralt = get(o46, F.ralt); }
       for (const k of ['op1', 'op2', 'ot1', 'ot2']) x[k] = get(o6, F[k]);
