@@ -3,13 +3,14 @@
 //   🏥 기체 건강: 계통 카드를 고르면 그 계통의 부위(엔진 · MGB · 축 · 로터 · 탱크 …)와 센서(진동 가속도계 24개 · TOT · NG · 오일 · T1 · P0 · 연료량 · 전파 고도 …)가 밝아진다.
 //     고르지 않으면 모든 계통을 저마다의 판정 색으로 · 센서를 누르면 그 계통으로 간다.
 //   🌀 로터 · 구동계: 구동계 지도 위에 진동 센서만 입체로.
-//   모양 · 자리는 그림을 위한 어림(실기 치수 · 장착 위치는 정비 교범 · HUMS 설치 도면을 따른다).
-//   좌표(m) — x 앞(기수 +) · y 오른쪽 · z 위 · 원점은 메인 로터 축 아래 땅.
+//   기체 모양은 시뮬레이터의 흰수리 3D 모형(15-heli3d.js — 동체 · 도색 · 엔진 나셀 · 주로터 4날개 · 수직 꼬리날개 · 왼쪽 수평 꼬리날개 · 오른쪽 꼬리로터 4날개)을 그대로 쓴다.
+//   안의 장비(엔진 · MGB · 구동축 · 행어 · IGB · TGB · 탱크 · DAU)와 센서 자리는 그 치수에 맞춘 어림(장착 위치는 정비 교범 · HUMS 설치 도면을 따른다).
+//   좌표(m) — 15-heli3d.js 와 같다: x 앞(기수 +) · y 오른쪽 · z 위 · 원점은 전장(20m)의 한가운데 바퀴 바닥. 주로터 축 x 2.95.
 
 (() => {   // 관리 10 — 바깥에서 쓰는 이름만 맨 끝에서 내놓는다
   const _m3 = { yaw: -0.65, pitch: 0.38, zoom: 1, S: null, rows: null, hov: null, focus: null, ctx: 'hl' };
   const M3_VIEW = { iso: [-0.65, 0.38], side: [0, 0.02], top: [0, Math.PI / 2 - 0.001], front: [-Math.PI / 2, 0.08], rear: [Math.PI / 2, 0.15] };
-  const M3_C0 = [-1.6, 0, 2.3];   // 돌리는 가운데(모두 볼 때) — 계통을 고르면 그 센서들 가운데로 다가간다
+  const M3_C0 = [0.3, 0, 3.0];   // 돌리는 가운데(모두 볼 때) — 계통을 고르면 그 센서들 가운데로 다가간다
   let M3_C = M3_C0;
 
   appStyleAdd('maint-3d', String.raw`
@@ -30,15 +31,8 @@
 `);
 
   // ══ 모양 — 면(세계 좌표 점들) · 부위마다 계통 ══
-  const _face = [];   // { P: [[x,y,z]…], part, sys:[…], kind }
-  function _add(P, part, sys, kind = 'solid') { _face.push({ P, part, sys, kind }); }
-  function _loft(S, part, sys, n = 14, kind = 'shell') {   // 단면 [x, 반폭, 아래 z, 위 z, (가운데 y)]
-    const ring = ([x, w, zb, zt, yc = 0]) => [...Array(n).keys()].map(k => { const a = k / n * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a);
-      return [x, yc + w * Math.sign(s) * Math.abs(s) ** 0.65, (zb + zt) / 2 + (zt - zb) / 2 * Math.sign(c) * Math.abs(c) ** 0.65]; });
-    const R = S.map(ring);
-    for (let i = 0; i < R.length - 1; i++) for (let k = 0; k < n; k++) { const k2 = (k + 1) % n; _add([R[i][k], R[i][k2], R[i + 1][k2], R[i + 1][k]], part, sys, kind); }
-    _add(R[0].slice().reverse(), part, sys, kind); _add(R[R.length - 1], part, sys, kind);
-  }
+  const _face = [];   // { P: [[x,y,z]…], part, sys:[…], kind, c: 제 색(0~1) · nm: 바깥 법선(시뮬레이터 모형) }
+  function _add(P, part, sys, kind = 'solid', c, nm) { _face.push({ P, part, sys, kind, c, nm }); }
   function _box([cx, cy, cz], [dx, dy, dz], part, sys, kind) {
     const v = [-1, 1], p = (a, b, c) => [cx + a * dx / 2, cy + b * dy / 2, cz + c * dz / 2];
     v.forEach(a => _add([p(a, -1, -1), p(a, 1, -1), p(a, 1, 1), p(a, -1, 1)], part, sys, kind));
@@ -53,79 +47,123 @@
     for (let k = 0; k < n; k++) { const k2 = (k + 1) % n; _add([A[k], A[k2], B[k2], B[k]], part, sys, kind); }
     _add(A.slice().reverse(), part, sys, kind); _add(B, part, sys, kind);
   }
-  function _blade(c, ang, r0, r1, w, plane, part, sys) {   // plane 'h' — 수평(주로터) · 'v' — x-z 면(꼬리로터)
-    const p = (r, s) => { const ca = Math.cos(ang), sa = Math.sin(ang);
-      return plane === 'h' ? [c[0] + r * ca - s * sa, c[1] + r * sa + s * ca, c[2]] : [c[0] + r * ca - s * sa, c[1], c[2] + r * sa + s * ca]; };
-    _add([p(r0, -w), p(r1, -w * 0.8), p(r1, w * 0.8), p(r0, w)], part, sys, 'blade');
-  }
   const _x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const _n = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+  const _dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  // 시뮬레이터 모형의 도색(15a-heli3d-draw.js livery 와 같은 띠 · 창 — 삼각형 가운데로 고른다)
+  const M3_LIV_CUT = [[[1, 0, 0.922], 1.581], [[1, 0, 0.5], -2.005], [[0, 0, 1], 3.47], ...[2.22, 4.10, 5.06, 5.92, 6.62, 6.80, 7.15, 7.70, 8.86].map(x => [[1, 0, 0], x]), [[0, 0, 1], 2.08], [[0, 0, 1], 3.08]];
+  function _livery([x, y, z], n) {
+    const C = H3C, inR = (x0, x1, z0, z1) => x > x0 && x < x1 && z > z0 && z < z1;
+    if (x > 8.86) return [0.20, 0.215, 0.235];
+    if (Math.abs(n[1]) > 0.5) {
+      if (inR(6.80, 7.70, 2.32, 3.18) || inR(5.92, 6.72, 2.26, 3.14) || inR(5.06, 5.70, 2.06, 3.18) || inR(7.08, 7.86, 1.32, 1.90)) return C.glass;
+      if (inR(2.22, 4.10, 2.08, 3.08)) return inR(2.30, 3.08, 2.16, 3.00) || inR(3.24, 4.02, 2.16, 3.00) ? C.glass : C.blue;
+    }
+    if (n[0] > 0.3 && x > 7.15 && z > 2.42 && z < 3.42 && Math.abs(y) < 1.05) return Math.abs(y) < 0.045 ? C.white : C.glass;
+    const b1 = -1.6 + (3.45 - z) * 0.922, b2 = -3.73 + (3.45 - z) * 0.5;
+    return x < b2 ? C.blue : x < b1 ? C.yellow : z > 3.47 && x < 6.62 ? C.red : C.white;
+  }
+  // 시뮬레이터 모형의 삼각형을 부위로 가른다(자리 · 색) — 엔진 나셀 · 흡입구 · 마스트 · 꼬리 기어 덮개 · 꼬리날개 · 수평 꼬리날개 · 바퀴 · 바깥 연료탱크 · 동체
+  function _cls(c, col, maxY) {
+    const [x, y, z] = c, ay = Math.abs(y), is = k => Math.abs(col[0] - H3C[k][0]) + Math.abs(col[1] - H3C[k][1]) + Math.abs(col[2] - H3C[k][2]) < 0.03, e = y < 0 ? 1 : 2;
+    if ((is('dark') || is('black')) && x > -1 && x < 3.75 && ay > 0.5 && ay < 1.4 && z > 3.45 && z < 4.5) return ['nac' + e, ['e' + e], 'shell'];
+    if (is('black') && x > 5.5 && x < 6.05 && ay < 0.6 && z > 3.7) return ['inl' + e, ['e' + e, 'sn'], 'shell'];
+    if (is('dark') && ay < 0.3 && z > 4.8) return ['mast', ['mr', 'dt'], 'solid'];
+    if (is('blue') && x > -8.95 && x < -8.15 && z > 4.05 && z < 4.65 && maxY > 0.14) return ['tgbc', ['dt', 'tr'], 'shell'];
+    if (is('red') && y < -0.15 && x < -6.9 && Math.abs(z - 3.05) < 0.2) return ['stab', ['af'], 'shell'];
+    if ((is('blue') || is('red')) && x < -6.3 && ay < 0.3 && z > 1.4) return ['fin', ['af'], 'shell'];
+    if ((is('black') || is('gray')) && z < 1.0 && (ay > 1.4 || (x > 6.0 && x < 6.6 && ay < 0.4))) return ['gear', ['af'], 'solid'];
+    if (is('white') && ay > 1.3 && z > 1.6 && z < 3.2 && x > -1.3 && x < 1.9) return ['xtank', ['fu'], 'shell'];
+    return ['body', ['af'], 'shell'];
+  }
+  // 모형 배열(꼭짓점 = 자리 3 · 법선 3 · 색 3 · 재질 1) → 면 · f(자리 바꾸기) · pick(부위 고르기)
+  function _mesh(m, f, pick) {
+    const tri = [];
+    for (let i = 0; i + 29 < m.length; i += 30) {
+      const V = [0, 10, 20].map(o => f([m[i + o], m[i + o + 1], m[i + o + 2]])), N = [0, 10, 20].map(o => f([m[i + o + 3], m[i + o + 4], m[i + o + 5]], true));
+      const col = [m[i + 6], m[i + 7], m[i + 8]], mat = m[i + 9];
+      if (mat === 1) {   // 동체 도색 — 띠 · 창 경계에서 잘라 조각마다 한 색(시뮬레이터 _h3PutCut)
+        const lv = (p) => _livery(p, _n(N[0].map((v, j) => v + N[1][j] + N[2][j]))); lv.cuts = M3_LIV_CUT; const out = [];
+        _h3PutCut(out, V, N, lv, 1);
+        for (let k = 0; k + 29 < out.length; k += 30) tri.push([[0, 10, 20].map(o => [out[k + o], out[k + o + 1], out[k + o + 2]]), [out[k + 3], out[k + 4], out[k + 5]], [out[k + 6], out[k + 7], out[k + 8]], col]);
+      } else tri.push([V, N[0], col, col]);
+    }
+    tri.forEach(([P, n0, c, col]) => {
+      const cc = [0, 1, 2].map(j => (P[0][j] + P[1][j] + P[2][j]) / 3), [part, sys, kind] = pick(cc, col, Math.max(...P.map(p => p[1])), P);
+      _add(P, part, sys, kind, c, _n(n0));
+    });
+  }
+  const M3_SP = () => H3_SPECS.kuh;   // 흰수리 치수(주로터 x 2.95 · z 5.45 · 반지름 7.05 · 4날개 · 꼬리로터 x −8.55 · y +0.42 · z 4.35 · 4날개)
   let _built = false;
   function _build() {
     if (_built) return; _built = true;
-    // 동체 · 꼬리 붐(투명 껍데기)
-    _loft([[6.25, 0.08, 1.35, 1.55], [5.9, 0.55, 0.95, 1.95], [5.0, 0.95, 0.7, 2.25], [3.6, 1.25, 0.6, 2.45], [2.0, 1.35, 0.58, 2.58], [0, 1.38, 0.58, 2.62], [-1.8, 1.32, 0.65, 2.62],
-      [-3.0, 1.0, 1.05, 2.58], [-3.9, 0.5, 1.75, 2.5], [-4.6, 0.36, 2.0, 2.48], [-8.3, 0.24, 2.3, 2.62], [-8.9, 0.18, 2.4, 2.75]], 'body', ['af']);
-    _loft([[1.3, 0.95, 2.55, 2.95], [0.6, 1.1, 2.55, 3.35], [-1.6, 1.05, 2.55, 3.3], [-2.6, 0.6, 2.5, 2.95]], 'cowl', ['af'], 12);   // 엔진 · MGB 덮개
-    // 꼬리 날개 · 수평 안정판
-    _add([[-8.3, 0, 2.55], [-9.05, 0, 2.6], [-9.55, 0, 4.45], [-9.15, 0, 4.45]], 'fin', ['af'], 'shell');
-    _box([-8.05, 0, 2.55], [0.7, 3.0, 0.06], 'stab', ['af'], 'shell');
-    // 착륙 장치
-    _cyl([4.3, -0.18, 0.28], [4.3, 0.18, 0.28], 0.26, 'gearN', ['af'], 10); _cyl([4.3, 0, 0.5], [4.3, 0, 0.75], 0.06, 'gearN', ['af'], 6);
-    [-1, 1].forEach(s => { _cyl([-1.3, s * 1.45, 0.34], [-1.3, s * 1.75, 0.34], 0.33, 'gearM', ['af'], 10); _cyl([-1.3, s * 1.45, 0.34], [-1.3, s * 1.1, 0.72], 0.06, 'gearM', ['af'], 6); });
-    // 엔진 1(왼쪽 · y −) · 2(오른쪽)
-    [[1, -0.55], [2, 0.55]].forEach(([n, y]) => {
-      _cyl([1.05, y, 2.98], [-1.55, y, 2.98], 0.33, 'eng' + n, ['e' + n], 12); _cyl([-1.55, y, 2.98], [-2.1, y * 1.6, 3.05], 0.2, 'exh' + n, ['e' + n], 8);
-      _cyl([1.05, y, 2.98], [1.35, y, 2.98], 0.22, 'inl' + n, ['e' + n, 'sn'], 8);
+    const SP = M3_SP(), R = SP.rotor, T = SP.tail, ra = Math.PI / 4, ca = Math.cos(ra), sa = Math.sin(ra);
+    // 시뮬레이터 흰수리 모형 — 동체 · 주로터(45° 돌려 놓음) · 꼬리로터
+    _mesh(_h3BuildBody('kuh'), p => p, _cls);
+    _mesh(_h3BuildRotor(SP), (p, nrm) => { const q = [p[0] * ca - p[1] * sa, p[0] * sa + p[1] * ca, p[2]]; return nrm ? q : [q[0] + R.x, q[1], q[2] + R.z]; },
+      c => Math.hypot(c[0] - R.x, c[1]) < 0.62 ? ['hub', ['mr'], 'solid'] : ['mrb', ['mr'], 'blade']);
+    _mesh(_h3BuildTail(SP), (p, nrm) => (nrm ? p : [p[0] + T.x, p[1] + T.y, p[2] + T.z]),
+      c => Math.hypot(c[0] - T.x, c[2] - T.z) < 0.24 ? ['trh', ['tr'], 'solid'] : ['trb', ['tr'], 'blade']);
+    // 안의 장비 — 엔진 1(왼쪽 · y −) · 2(오른쪽): 나셀(x −0.9 ~ 3.6 · y ±0.95 · z 3.95) 안 · 배기는 뒤 바깥으로
+    [[1, -0.95], [2, 0.95]].forEach(([n, y]) => {
+      _cyl([3.3, y, 3.95], [-0.6, y, 3.95], 0.29, 'eng' + n, ['e' + n], 12);
+      _cyl([-0.6, y, 3.95], [-1.2, y * 1.32, 4.08], 0.17, 'exh' + n, ['e' + n], 8);
     });
-    // MGB · 마스트 · 허브 · 블레이드 5 · 오일 냉각기
-    _box([0, 0, 2.86], [1.15, 0.95, 0.55], 'mgb', ['dt', 'oil']);
-    _cyl([0, 0, 3.1], [0, 0, 3.95], 0.13, 'mast', ['mr', 'dt'], 8); _box([0, 0, 4.02], [0.75, 0.75, 0.22], 'hub', ['mr']);
-    for (let k = 0; k < 5; k++) _blade([0, 0, 4.05], k / 5 * 2 * Math.PI + 0.3, 0.35, 7.25, 0.28, 'h', 'mrb', ['mr']);
-    _box([-1.25, 0, 2.95], [0.45, 0.7, 0.4], 'cooler', ['oil', 'dt']);
-    // 꼬리 구동축 · 행어 1~6 · IGB · 꼬리 기어박스 · 꼬리로터(왼쪽 · 4날)
-    _cyl([-0.65, 0, 2.78], [-8.45, 0, 2.74], 0.06, 'tds', ['dt'], 6);
-    for (let k = 1; k <= 6; k++) _box([-2.0 - (k - 1) * 1.2, 0, 2.72], [0.18, 0.3, 0.14], 'h' + k, ['dt']);
-    _box([-8.55, 0, 2.75], [0.36, 0.34, 0.3], 'igb', ['dt']);
-    _cyl([-8.6, 0, 2.85], [-9.3, -0.12, 4.0], 0.055, 'tds2', ['dt'], 6);
-    _box([-9.35, -0.2, 4.08], [0.4, 0.34, 0.32], 'tgb', ['dt', 'tr']);
-    _cyl([-9.35, -0.35, 4.08], [-9.35, -0.62, 4.08], 0.09, 'trh', ['tr'], 8);
-    for (let k = 0; k < 4; k++) _blade([-9.35, -0.62, 4.08], k / 4 * 2 * Math.PI + 0.4, 0.12, 1.5, 0.12, 'v', 'trb', ['tr']);
-    // 연료 탱크(바닥 아래) · HUMS 장비(기수 전자 장비 칸) · 조종석 콜렉티브
-    _box([0.1, 0, 0.78], [3.0, 2.2, 0.32], 'tank', ['fu']);
-    _box([4.7, 0.35, 1.25], [0.5, 0.35, 0.25], 'dau', ['hm']);
-    _cyl([3.7, -0.55, 0.95], [3.4, -0.55, 1.35], 0.04, 'coll', ['af'], 6);
+    // MGB(주로터 축 아래 · 두 엔진 사이) · 오일 냉각 팬
+    _box([R.x, 0, 3.95], [1.2, 0.9, 0.75], 'mgb', ['dt', 'oil']);
+    _box([0.9, 0, 3.85], [0.5, 0.6, 0.45], 'cooler', ['oil', 'dt']);
+    // 꼬리 구동축(꼬리 붐 위) · 행어 1~6 · IGB(꼬리날개 뿌리) · 꼬리날개 앞전을 따라 오르는 축 · TGB(파란 덮개 안)
+    _cyl([R.x - 0.6, 0, 3.62], [-7.3, 0, 3.56], 0.06, 'tds', ['dt'], 6);
+    M3_HANG.forEach((x, k) => _box([x, 0, 3.58], [0.18, 0.3, 0.14], 'h' + (k + 1), ['dt']));
+    _box([-7.45, 0, 3.58], [0.36, 0.34, 0.3], 'igb', ['dt']);
+    _cyl([-7.55, 0, 3.68], [-8.45, 0.06, 4.28], 0.055, 'tds2', ['dt'], 6);
+    _box([T.x, 0.17, T.z], [0.42, 0.26, 0.38], 'tgb', ['dt', 'tr']);
+    // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
+    Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
+    // HUMS 장비(기수 전자 장비 칸) · 조종석 콜렉티브
+    _box([7.3, 0.35, 1.55], [0.5, 0.35, 0.25], 'dau', ['hm']);
+    _cyl([6.3, -0.55, 1.3], [6.0, -0.55, 1.75], 0.04, 'coll', ['af'], 6);
   }
+  // 연료 셀 [앞 x, 뒤 x, 왼 y, 오른 y, 아래 z, 위 z](m) — 연료 화면의 칸 자리(가로 100px = 1m · 세로 1px = 1.35cm)를 바닥 아래로 옮긴 어림
+  //   급유량 FWD 864 · FT1 400 · FT2 413 · AFT 547 · F5 347 lbs(KUH-1CG 비행교범 — 18-system.js FUEL_CAP · FUEL_FT_FULL)
+  const M3_CELL = { FWD: [5.0, 4.14, -0.95, 0.95, 0.95, 1.3], FT1: [4.03, 1.84, -0.95, -0.29, 0.93, 1.34], FT2: [4.11, 1.91, 0.26, 0.94, 0.93, 1.34],
+    AFT: [1.80, 0.92, -0.95, 0.95, 0.95, 1.3], F5: [0.89, 0.05, -0.46, 0.46, 0.95, 1.28] };
+  const M3_HANG = [-1.0, -2.2, -3.4, -4.6, -5.8, -7.0];   // 꼬리 구동축 행어 1~6(x)
 
   // ══ 센서 · 장비 — [이름, [x,y,z], 계통들, 판정 열쇠(진동은 가속도계 번호 acc)] ══
   // 처음 쓸 때 만든다 — 80d(MV_ACC_KO)가 읽히지 못해도 이 파일은 읽히게
   let _m3Sens = null;
   const _m3SensAll = () => _m3Sens || (_m3Sens = [
-    // 진동 가속도계 24(MV_ACC 차례) — 판정은 그 가속도계의 진동 항목
-    ...[[-0.45, -0.5, 2.95], [-0.45, 0.5, 2.95], [0.35, -0.42, 2.9], [0.35, 0.42, 2.9], [0.15, -0.62, 2.72], [0, 0.18, 3.18], [0, 0.2, 2.92], [0.15, 0.3, 2.6], [-1.25, 0.38, 2.98]]
-      .map((p, i) => [MV_ACC_KO[i], p, i === 8 ? ['dt', 'oil'] : ['dt'], { acc: i + 1 }]),
-    ...[1, 2, 3, 4, 5, 6].map(k => [MV_ACC_KO[8 + k], [-2.0 - (k - 1) * 1.2, 0.2, 2.8], ['dt'], { acc: 9 + k }]),
-    [MV_ACC_KO[15], [-8.55, 0.22, 2.84], ['dt'], { acc: 16 }], [MV_ACC_KO[16], [-9.35, 0.0, 4.2], ['dt', 'tr'], { acc: 17 }],
-    [MV_ACC_KO[17], [-0.4, -0.9, 3.05], ['e1'], { acc: 18 }], [MV_ACC_KO[18], [-0.4, 0.9, 3.05], ['e2'], { acc: 19 }],
-    [MV_ACC_KO[19], [2.6, -0.45, 0.68], ['mr'], { acc: 20 }], [MV_ACC_KO[20], [2.6, 0.45, 0.68], ['mr'], { acc: 21 }], [MV_ACC_KO[21], [-1.6, 0.4, 0.7], ['mr'], { acc: 22 }],
-    [MV_ACC_KO[22], [-9.15, -0.05, 4.32], ['tr'], { acc: 23 }], [MV_ACC_KO[23], [-9.55, -0.05, 4.05], ['tr'], { acc: 24 }],
+    // 진동 가속도계 24(MV_ACC 차례) — 판정은 그 가속도계의 진동 항목 · 1~8 은 MGB 둘레 · 9 는 오일 냉각 팬
+    ...[[-0.45, -0.5, 2.95], [-0.45, 0.5, 2.95], [0.35, -0.42, 2.9], [0.35, 0.42, 2.9], [0.15, -0.62, 2.72], [0, 0.18, 3.18], [0, 0.2, 2.92], [0.15, 0.3, 2.6]]
+      .map(([x, y, z], i) => [MV_ACC_KO[i], [2.95 + x * 1.05, y * 0.95, 3.95 + (z - 2.86) * 1.35], ['dt'], { acc: i + 1 }]),
+    [MV_ACC_KO[8], [0.9, 0.36, 3.95], ['dt', 'oil'], { acc: 9 }],
+    ...M3_HANG.map((x, k) => [MV_ACC_KO[9 + k], [x, 0.2, 3.66], ['dt'], { acc: 10 + k }]),
+    [MV_ACC_KO[15], [-7.45, 0.22, 3.66], ['dt'], { acc: 16 }], [MV_ACC_KO[16], [-8.55, 0.0, 4.62], ['dt', 'tr'], { acc: 17 }],
+    [MV_ACC_KO[17], [1.3, -1.3, 4.05], ['e1'], { acc: 18 }], [MV_ACC_KO[18], [1.3, 1.3, 4.05], ['e2'], { acc: 19 }],
+    [MV_ACC_KO[19], [5.55, -0.45, 1.0], ['mr'], { acc: 20 }], [MV_ACC_KO[20], [5.55, 0.45, 1.0], ['mr'], { acc: 21 }], [MV_ACC_KO[21], [1.35, 0.4, 1.0], ['mr'], { acc: 22 }],
+    [MV_ACC_KO[22], [-8.35, 0.12, 4.66], ['tr'], { acc: 23 }], [MV_ACC_KO[23], [-8.78, 0.12, 4.3], ['tr'], { acc: 24 }],
     // 엔진마다 — TOT · NG · NP · 연료 흐름 · 오일 · T1 · P0
-    ...[1, 2].flatMap(n => { const y = n === 1 ? -0.55 : 0.55, s = n === 1 ? -1 : 1, j = n - 1, e = 'e' + n;
-      return [[`${n}번 TOT 열전대`, [-1.2, y + s * 0.3, 3.15], [e], { k: [`${e}:tgtm`, `${e}:stpk`] }],
-        [`${n}번 NG · NP 픽업`, [0.55, y + s * 0.32, 3.12], [e], { k: [`${e}:ngm`, `${e}:acc`, `${e}:rd`, `${e}:st60`] }],
-        [`${n}번 연료 흐름 계량기`, [0.1, y + s * 0.36, 2.82], [e, 'fu'], { k: [`${e}:ffr`, 'fu:ffd'] }],
-        [`${n}번 오일 압력 · 온도`, [-0.35, y + s * 0.36, 2.8], [e, 'oil'], { k: [`oil:oil${j}`, `oil:oilt${j}`, 'oil:oilp'] }],
-        [`${n}번 T1 · P0(입구)`, [1.3, y, 3.25], [e, 'sn'], { k: ['sn:sxt1', 'sn:sxp0', `${e}:tgtm`] }]]; }),
+    ...[1, 2].flatMap(n => { const y = n === 1 ? -0.95 : 0.95, s = n === 1 ? -1 : 1, j = n - 1, e = 'e' + n;
+      return [[`${n}번 TOT 열전대`, [-0.45, y + s * 0.3, 4.15], [e], { k: [`${e}:tgtm`, `${e}:stpk`] }],
+        [`${n}번 NG · NP 픽업`, [2.6, y + s * 0.33, 4.15], [e], { k: [`${e}:ngm`, `${e}:acc`, `${e}:rd`, `${e}:st60`] }],
+        [`${n}번 연료 흐름 계량기`, [1.6, y + s * 0.38, 3.78], [e, 'fu'], { k: [`${e}:ffr`, 'fu:ffd'] }],
+        [`${n}번 오일 압력 · 온도`, [0.8, y + s * 0.38, 3.76], [e, 'oil'], { k: [`oil:oil${j}`, `oil:oilt${j}`, 'oil:oilp'] }],
+        [`${n}번 T1 · P0(입구)`, [3.6, y, 4.28], [e, 'sn'], { k: ['sn:sxt1', 'sn:sxp0', `${e}:tgtm`] }]]; }),
     // 로터 · 센서 · 연료 · HUMS · 기체
-    ['NR 픽업(MGB)', [0.45, -0.3, 3.1], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
-    ['블레이드 트래커', [1.7, 0.55, 2.7], ['mr'], { k: ['mr:mr|4|tk', 'mr:mr|4|lg', 'mr:mr|2|tk'] }],
-    ['연료량 탐침(앞)', [1.1, 0.6, 0.8], ['fu'], { k: ['fu:fqd'] }], ['연료량 탐침(뒤)', [-0.9, -0.6, 0.8], ['fu'], { k: ['fu:fqd'] }],
-    ['피토 · 정압(기수)', [5.95, 0.42, 1.6], ['sn'], { k: [] }], ['전파 고도계 안테나', [1.4, 0, 0.5], ['sn'], { k: ['sn:sxrs'] }], ['GPS 안테나', [-3.4, 0, 2.62], ['sn'], { k: ['sn:sxrs'] }],
-    ['HUMS 장비(DAU)', [4.7, 0.35, 1.45], ['hm'], { k: ['hm:hfne', 'hm:hfna'] }],
-    ['착륙 장치(착지 강하율)', [-1.3, 1.6, 0.75], ['af'], { k: ['af:hlmx'] }], ['콜렉티브(리깅 · 필요 동력)', [3.4, -0.55, 1.4], ['af'], { k: ['af:pwco', 'af:pwhv', 'af:pwcr'] }],
+    ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
+    ['블레이드 트래커', [4.65, 0.55, 3.55], ['mr'], { k: ['mr:mr|4|tk', 'mr:mr|4|lg', 'mr:mr|2|tk'] }],
+    ...[['FWD 셀 연료량 탐침', [4.57, 0.45, 1.3]], ['FT1 셀(왼쪽 집합) — 연료량 · 저연료 · 펌프', [2.95, -0.62, 1.34]], ['FT2 셀(오른쪽 집합) — 연료량 · 저연료 · 펌프', [3.0, 0.6, 1.34]],
+      ['AFT 셀 연료량 탐침', [1.36, -0.45, 1.3]], ['F5 셀 연료량 · F5 이송 펌프', [0.47, 0, 1.28]],
+      ['EXT AUX1(왼쪽 바깥 보조탱크)', [0.3, -1.8, 3.1]], ['EXT AUX2(오른쪽 바깥 보조탱크)', [0.3, 1.8, 3.1]]].map(([n, p]) => [n, p, ['fu'], { k: ['fu:fqd'] }]),
+    ['피토 · 정압(기수)', [8.55, 0.62, 2.2], ['sn'], { k: [] }], ['전파 고도계 안테나', [4.0, 0, 0.86], ['sn'], { k: ['sn:sxrs'] }], ['GPS 안테나', [-3.5, 0, 3.48], ['sn'], { k: ['sn:sxrs'] }],
+    ['HUMS 장비(DAU)', [7.3, 0.35, 1.72], ['hm'], { k: ['hm:hfne', 'hm:hfna'] }],
+    ['착륙 장치(착지 강하율)', [0.84, 1.7, 0.95], ['af'], { k: ['af:hlmx'] }], ['콜렉티브(리깅 · 필요 동력)', [6.0, -0.55, 1.8], ['af'], { k: ['af:pwco', 'af:pwhv', 'af:pwcr'] }],
   ]);
   // 부위 → 판정에 쓰는 센서(부위 색 = 그 센서들 가운데 가장 나쁨 · 없으면 계통 색)
-  const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
+  //   (연료 셀 · 보조탱크는 연료 계통 판정 색)
+  const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], tgbc: [17], nac1: [18], nac2: [19], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
 
   // ══ 판정 — 센서마다 가장 나쁜 지표 ══
   function _sensEval(S, rows) {
@@ -144,13 +182,14 @@
 
   // ══ 투영 ══
   function _proj(W, H, d) {
-    const cy = Math.cos(_m3.yaw), sy = Math.sin(_m3.yaw), cp = Math.cos(_m3.pitch), sp = Math.sin(_m3.pitch), D = 34, s = Math.min(W, H * 1.9) / 17 * _m3.zoom;
+    const cy = Math.cos(_m3.yaw), sy = Math.sin(_m3.yaw), cp = Math.cos(_m3.pitch), sp = Math.sin(_m3.pitch), D = 34, s = Math.min(W, H * 1.9) / 21 * _m3.zoom;
     return ([x, y, z]) => { x -= M3_C[0]; y -= M3_C[1]; z -= M3_C[2];
       const xr = x * cy - y * sy, yr = x * sy + y * cy, dep = yr * cp - z * sp, v = z * cp + yr * sp, f = D / (D + dep);
-      return [W / 2 + xr * f * s, H * 0.55 - v * f * s, dep, f]; };
+      return [W / 2 + xr * f * s, H * 0.5 - v * f * s, dep, f]; };
   }
   const _L = _n([0.35, -0.45, 0.82]);
   const _rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const _rgbA = (c, k, a) => `rgba(${c.map(v => Math.round(Math.min(255, v * 255 * k))).join(',')},${a})`;
   const _shade = (h, k, a) => { const c = _rgb(h).map(v => Math.round(Math.min(255, v * k))); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
 
   function _draw(cv) {
@@ -162,19 +201,24 @@
     const partLv = {}; SE.forEach(s => { if (!s.acc) return; Object.entries(M3_PART_ACC).forEach(([pt, A]) => { if (A.includes(s.acc) && MX_LV[s.lv][3] > MX_LV[partLv[pt] || ''][3]) partLv[pt] = s.lv; }); });
     // 땅 격자
     g.strokeStyle = 'rgba(94,200,255,.07)'; g.lineWidth = d;
-    for (let k = -10; k <= 8; k += 2) { const a = P([k, -5, 0]), b = P([k, 5, 0]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
-    for (let k = -5; k <= 5; k += 2) { const a = P([-10, k, 0]), b = P([8, k, 0]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
-    // 면 — 먼 것부터
-    const F = _face.map(f => { const Q = f.P.map(P), dep = Q.reduce((s, q) => s + q[2], 0) / Q.length; return { f, Q, dep }; }).sort((a, b) => b.dep - a.dep);
+    for (let k = -12; k <= 12; k += 2) { const a = P([k, -6, 0]), b = P([k, 6, 0]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    for (let k = -6; k <= 6; k += 2) { const a = P([-12, k, 0]), b = P([12, k, 0]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    // 면 — 먼 것부터 · 시뮬레이터 모형 겉면은 뒤쪽 면을 빼고(속이 비쳐 보이게) 제 도색으로 · 고른 계통의 부위는 판정 색
+    const cy = Math.cos(_m3.yaw), sy = Math.sin(_m3.yaw), cp = Math.cos(_m3.pitch), sp = Math.sin(_m3.pitch), vd = [sy * cp, cy * cp, -sp];
+    const F = []; _face.forEach(f => { if (f.nm && f.kind === 'shell' && _dot(f.nm, vd) > 0.02) return; const Q = f.P.map(P); F.push({ f, Q, dep: (Q[0][2] + Q[1][2] + Q[2][2]) / 3 }); });
+    F.sort((a, b) => b.dep - a.dep);
     F.forEach(({ f, Q }) => {
-      const nrm = _n(_x([0, 1, 2].map(j => f.P[1][j] - f.P[0][j]), [0, 1, 2].map(j => f.P[2][j] - f.P[0][j]))), lit = 0.55 + 0.45 * Math.abs(nrm[0] * _L[0] + nrm[1] * _L[1] + nrm[2] * _L[2]);
+      const nrm = f.nm || _n(_x([0, 1, 2].map(j => f.P[1][j] - f.P[0][j]), [0, 1, 2].map(j => f.P[2][j] - f.P[0][j]))), ld = _dot(nrm, _L), lit = f.nm ? 0.5 + 0.5 * Math.max(0, ld) : 0.55 + 0.45 * Math.abs(ld);
       const hi = on(f) && (focus || f.kind !== 'shell'), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = MX_LV[lv][2];
-      let fill, stroke;
-      if (f.kind === 'shell') { fill = focus && on(f) ? _shade(col, lit, 0.2) : `rgba(120,170,210,${0.05 + 0.05 * lit})`; stroke = focus && on(f) ? _shade(col, 1, 0.5) : 'rgba(110,170,215,.16)'; }
-      else if (hi) { fill = _shade(col, lit * 0.9, f.kind === 'blade' ? 0.55 : 0.85); stroke = _shade(col, 1.25, 0.9); }
+      let fill, stroke = null;
+      if (f.kind === 'shell') {
+        if (focus && on(f)) { fill = _shade(col, lit, f.part === 'body' ? 0.16 : 0.42); stroke = f.nm ? null : _shade(col, 1, 0.5); }
+        else fill = f.c ? _rgbA(f.c, lit, focus ? 0.13 : 0.4) : `rgba(120,170,210,${0.05 + 0.05 * lit})`;
+      } else if (hi) { fill = _shade(col, lit * 0.95, f.kind === 'blade' ? 0.6 : 0.9); stroke = f.nm ? null : _shade(col, 1.25, 0.9); }
+      else if (f.c) fill = _rgbA(f.c, lit, focus ? 0.22 : 0.75);
       else { fill = `rgba(70,90,108,${0.18 * lit + 0.06})`; stroke = 'rgba(120,150,175,.22)'; }
       g.beginPath(); Q.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath();
-      g.fillStyle = fill; g.fill(); g.strokeStyle = stroke; g.lineWidth = 0.7 * d; g.stroke();
+      g.fillStyle = fill; g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 0.7 * d; g.stroke(); }
     });
     // 센서 — 가까운 것이 위
     const vis = SE.filter(s => _m3.ctx !== 'ra' || s.acc).map(s => ({ s, q: P(s.p) })).sort((a, b) => b.q[2] - a.q[2]);
@@ -236,13 +280,15 @@
       cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, m: 0 }; try { cv.setPointerCapture(e.pointerId); } catch (er) { _swallow(er); } });
       cv.addEventListener('pointermove', e => {
         if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.m += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
-          _m3.yaw -= dx * 0.01; _m3.pitch = clamp(_m3.pitch + dy * 0.01, -0.2, Math.PI / 2 - 0.001); _draw(cv); return; }
+          _m3.yaw -= dx * 0.01; _m3.pitch = clamp(_m3.pitch + dy * 0.01, -0.2, Math.PI / 2 - 0.001); _drawSoon(cv); return; }
         const h = _hit(cv, e); if (h !== _m3.hov && h != null) { cv.title = _m3.SE[h].n; } });
       cv.addEventListener('pointerup', e => { const m = drag ? drag.m : 99; drag = null; if (m < 5) { const h = _hit(cv, e); if (h != null) _pick(ctx, h); } });
-      cv.addEventListener('wheel', e => { e.preventDefault(); _m3.zoom = clamp(_m3.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), 0.5, 4); _draw(cv); }, { passive: false });
+      cv.addEventListener('wheel', e => { e.preventDefault(); _m3.zoom = clamp(_m3.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), 0.5, 4); _drawSoon(cv); }, { passive: false });
     }
     _draw(cv);
   }
+  // 끌기 · 휠 — 한 박자에 한 번만 그린다(시뮬레이터 모형은 삼각형이 많다)
+  function _drawSoon(cv) { if (cv._m3raf) return; cv._m3raf = requestAnimationFrame(() => { cv._m3raf = 0; _draw(cv); }); }
   function _hit(cv, e) {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 12;
     (_m3.hit || []).forEach(h => { const dd = Math.hypot(h.x - x, h.y - y); if (dd < bd) { bd = dd; best = h.s.i; } });
