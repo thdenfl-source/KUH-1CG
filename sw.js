@@ -1,6 +1,6 @@
 // VFR Flight Sim — Service Worker
 // 버전을 올리면 캐시가 갱신됩니다
-const CACHE = 'kuh-hums-v1023';
+const CACHE = 'kuh-hums-v1024';
 const TILE_CACHES = ['vfr-sat-tiles', 'vfr-dem-tiles', 'vfr-tiles'];
 // 관리 1 — 바뀐 파일만 받는다. 파일마다 내용 지문(SHA-256 앞 12자)을 여기에 적는다(tools/content-hash.mjs — 저장소는 gen-core · bump-cache 가,
 //   배포본은 stamp-cache 가 줄인 파일로 다시 적는다 · null 이면 예전처럼 다 받는다). 새 판을 담을 때 지문이 같은 파일은 옛 캐시에서 옮기고
@@ -133,7 +133,7 @@ const HASH = {
   "./js/80m-maint-health.js": "b305ff6d3698",
   "./js/80n-maint-ana.js": "3f087656add5",
   "./js/80o-maint-rotor.js": "b5c1bf353ed9",
-  "./js/80q-maint-3d.js": "00e2abc3b87a",
+  "./js/80q-maint-3d.js": "faf03f62c773",
   "./js/32-callout.js": "d8396c0b5753",
   "./js/33-train4.js": "ca64bde22656",
   "./js/33c-tfcapt.js": "67c98a8c8b27",
