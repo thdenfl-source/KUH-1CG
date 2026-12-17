@@ -94,17 +94,20 @@
       _add(P, part, sys, kind, c, _n(n0));
     });
   }
-  const M3_SP = () => H3_SPECS.kuh;   // 흰수리 치수(주로터 x 2.95 · z 5.45 · 반지름 7.05 · 4날개 · 꼬리로터 x −8.55 · y +0.42 · z 4.35 · 4날개)
+  const M3_H3 = () => typeof _h3BuildBody === 'function' && typeof H3_SPECS === 'object';   // 15-heli3d.js(SIM 파일)가 있나
+  const M3_SP = () => (M3_H3() ? H3_SPECS.kuh : { rotor: { x: 2.95, z: 5.45 }, tail: { x: -8.55, y: 0.42, z: 4.35 } });   // 흰수리 치수(주로터 x 2.95 · z 5.45 · 반지름 7.05 · 4날개 · 꼬리로터 x −8.55 · y +0.42 · z 4.35 · 4날개)
   let _built = false;
   function _build() {
     if (_built) return; _built = true;
     const SP = M3_SP(), R = SP.rotor, T = SP.tail, ra = Math.PI / 4, ca = Math.cos(ra), sa = Math.sin(ra);
-    // 시뮬레이터 흰수리 모형 — 동체 · 주로터(45° 돌려 놓음) · 꼬리로터
-    _mesh(_h3BuildBody('kuh'), p => p, _cls);
-    _mesh(_h3BuildRotor(SP), (p, nrm) => { const q = [p[0] * ca - p[1] * sa, p[0] * sa + p[1] * ca, p[2]]; return nrm ? q : [q[0] + R.x, q[1], q[2] + R.z]; },
-      c => Math.hypot(c[0] - R.x, c[1]) < 0.62 ? ['hub', ['mr'], 'solid'] : ['mrb', ['mr'], 'blade']);
-    _mesh(_h3BuildTail(SP), (p, nrm) => (nrm ? p : [p[0] + T.x, p[1] + T.y, p[2] + T.z]),
-      c => Math.hypot(c[0] - T.x, c[2] - T.z) < 0.24 ? ['trh', ['tr'], 'solid'] : ['trb', ['tr'], 'blade']);
+    // 시뮬레이터 흰수리 모형 — 동체 · 주로터(45° 돌려 놓음) · 꼬리로터(15-heli3d.js 는 SIM 파일 — 있으면 쓴다 · 없으면 안의 장비 · 센서만)
+    if (M3_H3()) {
+      _mesh(_h3BuildBody('kuh'), p => p, _cls);
+      _mesh(_h3BuildRotor(SP), (p, nrm) => { const q = [p[0] * ca - p[1] * sa, p[0] * sa + p[1] * ca, p[2]]; return nrm ? q : [q[0] + R.x, q[1], q[2] + R.z]; },
+        c => Math.hypot(c[0] - R.x, c[1]) < 0.62 ? ['hub', ['mr'], 'solid'] : ['mrb', ['mr'], 'blade']);
+      _mesh(_h3BuildTail(SP), (p, nrm) => (nrm ? p : [p[0] + T.x, p[1] + T.y, p[2] + T.z]),
+        c => Math.hypot(c[0] - T.x, c[2] - T.z) < 0.24 ? ['trh', ['tr'], 'solid'] : ['trb', ['tr'], 'blade']);
+    }
     // 안의 장비 — 엔진 1(왼쪽 · y −) · 2(오른쪽): 나셀(x −0.9 ~ 3.6 · y ±0.95 · z 3.95) 안 · 배기는 뒤 바깥으로
     [[1, -0.95], [2, 0.95]].forEach(([n, y]) => {
       _cyl([3.3, y, 3.95], [-0.6, y, 3.95], 0.29, 'eng' + n, ['e' + n], 12);
