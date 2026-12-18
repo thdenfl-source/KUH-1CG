@@ -50,6 +50,7 @@
   // 제 색으로 칠할 부위(HUMS 판정이 없는 계통 — 유압: 1번 · 2번 · 비상 · 두 계통 함께) — 그 사이에 더한 면에 색을 붙인다
   function _tint(hc, fn) { const n0 = _face.length; fn(); for (let i = n0; i < _face.length; i++) _face[i].hc = hc; }
   const M3_HYC = { 1: '#3fa9ff', 2: '#3fd18a', e: '#ffb020', b: '#c58cff' };   // 유압 1 · 2 · 비상 펌프 · 두 계통 함께(MRA · TRA)
+  const M3_ELC = { ac: '#ffd23f', dc: '#4fd3ff', bt: '#ff8a3d', x: '#c58cff' };   // 전기 AC 115V · DC 28V · 배터리 · APU GEN · 지상 전원
   // 배관 — 꺾은 선을 가는 관으로(kind 'pipe')
   function _pipe(pts, part, sys, rr = 0.028) { for (let i = 0; i < pts.length - 1; i++) _cyl(pts[i], pts[i + 1], rr, part, sys, 5, 'pipe'); }
   const _x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -175,6 +176,41 @@
       _pipe([[1.2, -1.26, 1.05], [1.2, 1.26, 1.05], [0.84, 1.62, 0.5]], 'hybk', ['hy', 'af']);
       [-1, 1].forEach(s => _box([0.84, s * 1.62, 0.42], [0.22, 0.08, 0.22], 'brk', ['hy', 'af']));
     });
+    // 전기 계통 — 시뮬레이터 흰수리 계통(18b-sys-cdu.js elecState · ELEC 화면 · 36-kuhsys.js ⑨ GCU · 버스 타이 · 36b-kuhcas.js CAS)을 따른 배선 어림
+    //   GEN 1 · 2(MGB 에 물려 돈다 · 115V 400Hz) → GCU → ACEMB(AC 1 · 2 Primary · DIC · ESS · N-ESS) — AC-BTC 로 이어짐 · APU GEN · AC GPU 는 그 연결선으로
+    //   AC 버스 → TRU 1 · 2(28V) → DCEMB(DC 1 · 2 Primary · SEC · ESS · N-ESS) — DC BTC · 배터리 → BATT BUS → DC · AC-ESS BUS 2 → 비상 유압 펌프
+    _tint(M3_ELC.ac, () => {
+      [[1, -1], [2, 1]].forEach(([n, s]) => {
+        _cyl([3.55, s * 0.32, 3.75], [3.98, s * 0.32, 3.75], 0.13, 'gen' + n, ['el', 'dt'], 10);             // 발전기(MGB 앞 보기 패드)
+        _box([5.35, s * 0.45, 3.15], [0.2, 0.26, 0.18], 'gcu' + n, ['el']);                                    // GCU
+        _box([4.9, s * 0.45, 3.15], [0.5, 0.34, 0.22], 'acemb' + n, ['el']);                                   // AC 버스(ACEMB)
+        _pipe([[3.98, s * 0.32, 3.75], [4.3, s * 0.45, 3.5], [4.7, s * 0.45, 3.27]], 'elw', ['el'], 0.022);   // 발전기 → ACEMB
+        _pipe([[5.0, s * 0.45, 3.27], [5.35, s * 0.45, 3.25]], 'elw', ['el'], 0.018);                          // GCU
+        _pipe([[4.9, s * 0.63, 3.1], [4.62, s * 0.8, 3.1]], 'elw', ['el'], 0.022);                             // ACEMB → TRU
+      });
+      _pipe([[4.9, -0.28, 3.12], [4.9, 0.28, 3.12]], 'elbtc', ['el'], 0.026);                                  // AC-BTC(가운데 연결선)
+      _pipe([[4.9, 0.45, 3.27], [4.5, 0.3, 3.38], [1.6, -0.1, 3.45], [1.3, -0.2, 4.27]], 'elw', ['el'], 0.02); // AC-ESS BUS 2 → 비상 유압 펌프
+    });
+    _tint(M3_ELC.dc, () => {
+      [[1, -1], [2, 1]].forEach(([n, s]) => {
+        _box([4.5, s * 0.8, 3.1], [0.26, 0.2, 0.2], 'tru' + n, ['el']);                                         // TRU
+        _box([4.2, s * 0.45, 3.15], [0.5, 0.34, 0.22], 'dcemb' + n, ['el']);                                   // DC 버스(DCEMB)
+        _pipe([[4.38, s * 0.8, 3.1], [4.2, s * 0.63, 3.1]], 'elw', ['el'], 0.022);                             // TRU → DCEMB
+      });
+      _pipe([[4.2, -0.28, 3.12], [4.2, 0.28, 3.12]], 'elbtc', ['el'], 0.026);                                  // DC BTC
+    });
+    _tint(M3_ELC.bt, () => {
+      _box([7.35, -0.35, 1.55], [0.42, 0.3, 0.26], 'batt', ['el']);                                            // 배터리(기수 장비 칸)
+      _box([6.85, -0.35, 1.6], [0.2, 0.18, 0.16], 'bbus', ['el']);                                              // BATT BUS
+      _pipe([[7.14, -0.35, 1.58], [6.95, -0.35, 1.6]], 'elw', ['el'], 0.022);
+      _pipe([[6.75, -0.35, 1.62], [6.2, -0.75, 2.2], [5.0, -0.78, 2.95], [4.3, -0.62, 3.08]], 'elw', ['el'], 0.022);   // BATT BUS → DC(ESS)
+    });
+    _tint(M3_ELC.x, () => {
+      _cyl([-0.1, 0.12, 3.9], [0.18, 0.12, 3.9], 0.09, 'apug', ['el'], 8);                                     // APU GEN
+      _pipe([[0.18, 0.12, 3.9], [0.5, 0.05, 3.42], [4.8, 0.05, 3.32], [4.9, 0.05, 3.15]], 'elw', ['el'], 0.02);   // APU GEN → AC 연결선
+      _box([5.3, 0.98, 1.45], [0.22, 0.06, 0.16], 'gpu', ['el']);                                               // AC GPU 꽂는 곳(오른쪽 아래)
+      _pipe([[5.3, 0.95, 1.45], [5.3, 0.88, 2.9], [5.05, 0.15, 3.12]], 'elw', ['el'], 0.02);                   // GPU → AC 연결선
+    });
     // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
     Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
     // HUMS 장비(기수 전자 장비 칸) · 조종석 콜렉티브
@@ -223,6 +259,15 @@
     ['비상 유압 펌프(E-PUMP)', [1.3, -0.2, 4.48], ['hy'], { k: [], cas: 'E-PUMP ON — 공중에서 1번 압력이 2,335 psi 아래로 가기 전에 저절로 · AC-ESS BUS 2 · 12 LPM(조종하는 동안 압력이 처지고 멈추면 2초 안에 돌아옴)' }],
     ['메인로터 서보(1 · 2 M/R ACT)', [3.35, 0, 4.95], ['hy', 'mr'], { k: [], cas: 'CAS 1 · 2 M/R ACT — 1,800 ~ 2,200 psi 미만 또는 밸브 고장 · 경사 30° 제한' }],
     ['꼬리로터 액추에이터(1 · 2 T/R ACT)', [-8.3, 0.3, 4.66], ['hy', 'tr'], { k: [], cas: 'CAS 1 · 2 T/R ACT — 1,800 ~ 2,200 psi 미만 또는 밸브 고장 · 경사 30° 제한' }],
+    // 전기 — HUMS 자료에는 없는 계통(입체의 '⚡ 전기 계통' 단추로 본다) · 자리와 시뮬레이터 CAS · EIS 한계(18b-sys-cdu.js ELEC_LIM)만
+    ...[1, 2].flatMap(n => { const s = n === 1 ? -1 : 1;
+      return [[`${n}번 발전기 · GCU(${n} GEN)`, [3.78, s * 0.32, 3.95], ['el', 'dt'], { k: [], cas: `CAS ${n} GEN — GEN ${n} 스위치 OFF · 발전기 · GCU${n} 고장 · MGB 로 돈다(NR 84% 아래면 둘 다 떨어짐) · 115 V 400 Hz · GCU 떼어 냄: 저전압 100 V · 과전압 125 V 4.5초 · 저주파 336 Hz 4초 · 고주파 475 Hz 2초 · EIS 전류 녹 350 A 이하 · 노랑 520 A 까지 · 전압 녹 108 ~ 118 V` }],
+        [`${n}번 TRU(${n} TRU)`, [4.5, s * 0.8, 3.27], ['el'], { k: [], cas: `CAS ${n} TRU — 스위치 OFF · TRU 고장 · EMB${n} 보호 동작 · 28 V DC · EIS 전류 녹 350 A 이하 · 노랑 750 A 까지 · 전압 녹 22 ~ 29 V · 하나가 멎으면 DC BTC 가 닫혀 다른 쪽이 두 버스를` }]]; }),
+    ['배터리(BATT)', [7.35, -0.35, 1.75], ['el'], { k: [], cas: 'CAS BATT LOW — 22 V 미만 / BATT TEMP — 71 °C 초과 · EIS 전류 녹 ±80 A · 전압 녹 22 ~ 33 V · 온도 녹 −32 ~ 71 °C · TRU 가 둘 다 없으면 배터리 단독(DC N-ESS 끊음)' }],
+    ['AC 버스(ACEMB · AC-BTC)', [4.9, 0, 3.3], ['el'], { k: [], cas: 'AC 1 · 2 Primary · DIC · ESS · N-ESS — 발전기 하나면 AC-BTC 가 닫혀 정상 쪽이 반대 버스까지 · AC-ESS BUS 2 → 비상 유압 펌프' }],
+    ['DC 버스(DCEMB · DC BTC)', [4.2, 0, 3.3], ['el'], { k: [], cas: 'DC 1 · 2 Primary · SEC · ESS · N-ESS · BATT BUS — TRU 하나면 DC BTC 가 닫힌다 · APU GEN 만이면 DC N-ESS 끊음' }],
+    ['APU 발전기(APU GEN)', [0.05, 0.12, 4.05], ['el'], { k: [], cas: 'APU 가 다 돈 뒤(17초)에 · 주 발전기가 하나라도 붙어 있으면 버스에서 떨어져 대기 · APU GEN 만이면 AC · DC N-ESS 끊음' }],
+    ['지상 전원(AC GPU)', [5.3, 1.05, 1.6], ['el'], { k: [], cas: 'CAS EXT PWR(알림) — 땅 위에서만 · 주 발전기가 붙으면 버스에서 떨어진다' }],
     ['휠 브레이크(1번 계통)', [0.84, -1.62, 0.62], ['hy', 'af'], { k: [], cas: '1번 계통만 — 1 RSVR LOW 면 휠 브레이크 없음(주기 브레이크로 멈춘다)' }],
     // 로터 · 센서 · 연료 · HUMS · 기체
     ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
@@ -239,7 +284,11 @@
   const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], tgbc: [17], nac1: [18], nac2: [19], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
 
   // HUMS 카드가 없는 계통(입체에서만 본다) — 키: [아이콘, 이름]
-  const M3_XSYS = { hy: ['💧', '유압'] };
+  //   [아이콘, 이름, 색 풀이 [[색, 글] …]]
+  const M3_XSYS = {
+    hy: ['💧', '유압', [[M3_HYC[1], '1번'], [M3_HYC[2], '2번'], [M3_HYC.e, '비상 펌프'], [M3_HYC.b, '두 계통 함께(MRA · TRA)']]],
+    el: ['⚡', '전기', [[M3_ELC.ac, 'AC 115 V(발전기 · AC 버스)'], [M3_ELC.dc, 'DC 28 V(TRU · DC 버스)'], [M3_ELC.bt, '배터리'], [M3_ELC.x, 'APU GEN · 지상 전원']]],
+  };
 
   // ══ 판정 — 센서마다 가장 나쁜 지표 ══
   function _sensEval(S, rows) {
@@ -285,7 +334,7 @@
     F.sort((a, b) => b.dep - a.dep);
     F.forEach(({ f, Q }) => {
       const nrm = f.nm || _n(_x([0, 1, 2].map(j => f.P[1][j] - f.P[0][j]), [0, 1, 2].map(j => f.P[2][j] - f.P[0][j]))), ld = _dot(nrm, _L), lit = f.nm ? 0.5 + 0.5 * Math.max(0, ld) : 0.55 + 0.45 * Math.abs(ld);
-      const hi = on(f) && (focus || f.kind !== 'shell') && !(f.hc && !focus), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = (f.hc && focus && focus.includes('hy')) ? f.hc : MX_LV[lv][2];
+      const hi = on(f) && (focus || f.kind !== 'shell') && !(f.hc && !focus), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = (f.hc && focus && f.sys.some(k => M3_XSYS[k] && focus.includes(k))) ? f.hc : MX_LV[lv][2];
       let fill, stroke = null;
       if (f.kind === 'shell') {
         if (focus && on(f)) { fill = _shade(col, lit, f.part === 'body' ? 0.16 : 0.42); stroke = f.nm ? null : _shade(col, 1, 0.5); }
@@ -341,10 +390,10 @@
     const hov = _m3.SE[_m3.hov];
     const vb = Object.keys(M3_VIEW).map(k => `<button type="button" class="mt-btn" data-mt="${ctx}:v3:${k}">${{ iso: '입체', side: '옆', top: '위', front: '앞', rear: '뒤' }[k]}</button>`).join('') +
       `<button type="button" class="mt-btn" data-mt="${ctx}:v3:z+">＋</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:all" title="기체 전체가 보이게">⤢</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:z-">－</button>`;
-    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — 배관 · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
+    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — ${k === 'el' ? '배선' : '배관'} · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
     const title = ctx === 'ra' ? '🚁 입체 — 진동 센서(가속도계) 자리' : `🚁 입체 기체 — ${cur ? `${cur.ic} ${escHtml(cur.n)} 부위 · 센서` : '모든 계통(카드를 고르면 그 계통만 밝힘)'}`;
     return `<div class="mt-card wide"><h3>${title}</h3><div class="m3-wrap"><canvas id="mt-3d-${ctx}" aria-label="입체 기체 — 계통 부위 · 센서 자리"></canvas>
-      <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${sys === 'hy' ? `<div class="mt-note">${[[1, '1번'], [2, '2번'], ['e', '비상 펌프'], ['b', '두 계통 함께(MRA · TRA)']].map(([k, t]) => `<span style="color:${M3_HYC[k]}">━</span> ${t}`).join(' · ')}</div>` : ''}
+      <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${M3_XSYS[sys] ? `<div class="mt-note">${M3_XSYS[sys][2].map(([c, t]) => `<span style="color:${c}">━</span> ${t}`).join(' · ')}</div>` : ''}
         <div class="m3-info" id="mt-3d-info-${ctx}" style="border-left-color:${hov ? MX_LV[hov.lv][2] : '#4a5a68'}">${hov ? _infoHtml(hov) : '<span class="mt-dim">센서를 누르거나 목록에서 고르면 판정 · 근거가 나옵니다.</span>'}</div>
         <div class="m3-list">${list.map(s => `<button type="button" class="${_m3.hov === s.i ? 'on' : ''}" data-mt="${ctx}:s3:${s.i}"><i style="background:${MX_LV[s.lv][2]}"></i><span>${s.acc ? `<b>${s.acc}</b> ` : ''}${escHtml(s.n)}</span><em>${MX_LV[s.lv][0]}</em></button>`).join('')}</div>
         <div class="mt-note">${['exc', 'cau', 'wat', 'ok', ''].map(k => `${MX_LV[k][0]} ${MX_LV[k][1].split(' — ')[0]}`).join(' · ')} — 부위 색은 그 부위 센서 · 계통 판정. 모양 · 자리는 어림입니다(실제 장착 위치는 정비 교범 · HUMS 설치 도면).</div></div></div></div>`;
