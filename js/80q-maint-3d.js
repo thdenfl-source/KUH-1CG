@@ -50,6 +50,7 @@
   // 제 색으로 칠할 부위(HUMS 판정이 없는 계통 — 유압: 1번 · 2번 · 비상 · 두 계통 함께) — 그 사이에 더한 면에 색을 붙인다
   function _tint(hc, fn) { const n0 = _face.length; fn(); for (let i = n0; i < _face.length; i++) _face[i].hc = hc; }
   const M3_HYC = { 1: '#3fa9ff', 2: '#3fd18a', e: '#ffb020', b: '#c58cff' };   // 유압 1 · 2 · 비상 펌프 · 두 계통 함께(MRA · TRA)
+  const M3_FUC = { 1: '#3fa9ff', 2: '#3fd18a', t: '#ffb020', x: '#c58cff' };   // 연료 1번 엔진 공급 · 2번 · 이송(XFER · F5 · AUX) · 교차공급(X-FEED)
   const M3_ELC = { ac: '#ffd23f', dc: '#4fd3ff', bt: '#ff8a3d', x: '#c58cff' };   // 전기 AC 115V · DC 28V · 배터리 · APU GEN · 지상 전원
   // 배관 — 꺾은 선을 가는 관으로(kind 'pipe')
   function _pipe(pts, part, sys, rr = 0.028) { for (let i = 0; i < pts.length - 1; i++) _cyl(pts[i], pts[i + 1], rr, part, sys, 5, 'pipe'); }
@@ -213,6 +214,33 @@
     });
     // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
     Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
+    // 연료 배관 — 시뮬레이터 흰수리 연료 계통(18-system.js fuelLine · 이송 · Fuel 화면 · 19-lower.js FUEL 패널)을 따른 어림
+    //   엔진 n 은 제 쪽 집합 탱크(FT1 왼쪽 · FT2 오른쪽)의 승압 펌프 BPn → 차단 밸브 MFSOV n(TQS 연료차단 레버) → 엔진 연료 조절 · 흐름 계량기
+    //   X-FEED — 두 공급 라인을 잇는 밸브(ENG1 이면 BP2 가 1번 라인을) · 주 탱크 → 집합 탱크는 저절로(FT1 ← AFT · FT2 ← FWD)
+    //   XFER — FWD ↔ AFT 이송 펌프 · F5 XFER — F5 → AFT · AUX1/2 XFER — EXT AUX → 그쪽 주 탱크(AUX1 → AFT · AUX2 → FWD)
+    [[1, -1], [2, 1]].forEach(([n, s]) => _tint(M3_FUC[n], () => {
+      const o = ['fu', 'e' + n];
+      _box([3.0, s * 0.62, 1.02], [0.2, 0.16, 0.16], 'bp' + n, ['fu']);                                        // 승압 펌프 BPn(집합 탱크 바닥)
+      _box([2.72, s * 0.9, 3.3], [0.16, 0.14, 0.16], 'msov' + n, o);                                          // 차단 밸브 MFSOV n
+      _pipe([[3.0, s * 0.62, 1.1], [3.0, s * 0.62, 1.45], [2.9, s * 0.86, 1.65], [2.75, s * 0.9, 3.22]], 'fup' + n, o);   // BP → 객실 벽 따라 위로 → MFSOV
+      _pipe([[2.72, s * 0.9, 3.38], [2.3, s * 1.1, 3.62], [1.6, s * 1.33, 3.72]], 'fup' + n, o);                // MFSOV → 엔진 연료 조절 · 흐름 계량기
+    }));
+    _tint(M3_FUC.x, () => {
+      _box([3.0, 0, 1.45], [0.18, 0.18, 0.14], 'xfv', ['fu']);                                                   // 교차공급 밸브(X-FEED)
+      _pipe([[3.0, -0.62, 1.45], [3.0, 0.62, 1.45]], 'fux', ['fu'], 0.022);
+    });
+    _tint(M3_FUC.t, () => {
+      _box([3.6, 0, 1.05], [0.22, 0.16, 0.14], 'xfp', ['fu']);                                                   // 주 탱크 이송 펌프(XFER — FWD ↔ AFT)
+      _pipe([[4.5, 0, 1.0], [3.71, 0, 1.05]], 'fut', ['fu'], 0.024); _pipe([[3.49, 0, 1.05], [1.4, 0, 1.0]], 'fut', ['fu'], 0.024);
+      _pipe([[4.4, 0.6, 0.98], [3.8, 0.6, 0.98]], 'fut', ['fu'], 0.022);                                         // FWD → FT2(저절로)
+      _pipe([[1.4, -0.6, 0.98], [2.2, -0.6, 0.98]], 'fut', ['fu'], 0.022);                                       // AFT → FT1(저절로)
+      _box([0.47, 0.12, 1.0], [0.18, 0.14, 0.14], 'f5p', ['fu']);                                                 // F5 이송 펌프
+      _pipe([[0.56, 0.12, 1.0], [1.3, 0.1, 1.0]], 'fut', ['fu'], 0.022);                                         // F5 → AFT
+      [[1, -1], [2, 1]].forEach(([n, s]) => {                                                                     // EXT AUX → 주 탱크
+        _box([0.3, s * 1.8, 2.82], [0.18, 0.14, 0.14], 'auxp' + n, ['fu']);
+        _pipe(n === 1 ? [[0.3, -1.8, 2.75], [0.6, -1.08, 1.5], [1.2, -0.7, 1.2]] : [[0.3, 1.8, 2.75], [0.6, 1.08, 1.5], [1.2, 1.0, 1.42], [4.4, 1.0, 1.42], [4.6, 0.7, 1.25]], 'fua' + n, ['fu'], 0.022);
+      });
+    });
     // HUMS 장비(기수 전자 장비 칸) · 조종석 콜렉티브
     _box([7.3, 0.35, 1.55], [0.5, 0.35, 0.25], 'dau', ['hm']);
     _cyl([6.3, -0.55, 1.3], [6.0, -0.55, 1.75], 0.04, 'coll', ['af'], 6);
@@ -272,9 +300,17 @@
     // 로터 · 센서 · 연료 · HUMS · 기체
     ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
     ['블레이드 트래커', [4.65, 0.55, 3.55], ['mr'], { k: ['mr:mr|4|tk', 'mr:mr|4|lg', 'mr:mr|2|tk'] }],
-    ...[['FWD 셀 연료량 탐침', [4.57, 0.45, 1.3]], ['FT1 셀(왼쪽 집합) — 연료량 · 저연료 · 펌프', [2.95, -0.62, 1.34]], ['FT2 셀(오른쪽 집합) — 연료량 · 저연료 · 펌프', [3.0, 0.6, 1.34]],
-      ['AFT 셀 연료량 탐침', [1.36, -0.45, 1.3]], ['F5 셀 연료량 · F5 이송 펌프', [0.47, 0, 1.28]],
-      ['EXT AUX1(왼쪽 바깥 보조탱크)', [0.3, -1.8, 3.1]], ['EXT AUX2(오른쪽 바깥 보조탱크)', [0.3, 1.8, 3.1]]].map(([n, p]) => [n, p, ['fu'], { k: ['fu:fqd'] }]),
+    ...[['FWD 셀 연료량 탐침', [4.57, 0.45, 1.3], '오른쪽 무리 주 탱크 864 lbs — FT2 로 저절로 · 고수준 98%'],
+      ['FT1 셀(왼쪽 집합) — 연료량 · 저연료 · 펌프', [2.95, -0.62, 1.34], '400 lbs(불가용 61) · 승압 펌프 BP1(DC 필수 버스) — 켜면 라인 17 ~ 19 psi · CAS 1 FUEL LOW — 156 ± 10 lbs 미만'],
+      ['FT2 셀(오른쪽 집합) — 연료량 · 저연료 · 펌프', [3.0, 0.6, 1.34], '413 lbs(불가용 48) · 승압 펌프 BP2(DC 필수 버스) — 켜면 라인 17 ~ 19 psi · CAS 2 FUEL LOW — 163 ± 10 lbs 미만'],
+      ['AFT 셀 연료량 탐침', [1.36, -0.45, 1.3], '왼쪽 무리 주 탱크 547 lbs — FT1 로 저절로 · 고수준 98%'],
+      ['F5 셀 연료량 · F5 이송 펌프', [0.47, 0, 1.28], '347 lbs · F5 XFER → AFT 840 lbs/h — AUTO: 비행 중 AFT 90% 아래면 돌아 98% 에서 멈춘다 · DC N-ESS'],
+      ['EXT AUX1(왼쪽 바깥 보조탱크)', [0.3, -1.8, 3.1], '압력식 576 · 중력식 595 lbs(불가용 16) · AUX1 XFER → 왼쪽 주 탱크 600 lbs/h — AUTO: 100 lbs 비면 · DC N-ESS'],
+      ['EXT AUX2(오른쪽 바깥 보조탱크)', [0.3, 1.8, 3.1], '압력식 576 · 중력식 595 lbs(불가용 16) · AUX2 XFER → 오른쪽 주 탱크 600 lbs/h — AUTO: 100 lbs 비면 · DC N-ESS']].map(([n, p, cas]) => [n, p, ['fu'], { k: ['fu:fqd'], cas }]),
+    ...[1, 2].map(n => { const s = n === 1 ? -1 : 1;
+      return [`${n}번 공급 라인 압력 · 차단 밸브(${n} F/L PRES · MFSOV ${n})`, [2.72, s * 0.9, 3.48], ['fu', 'e' + n], { k: [`e${n}:ffr`], cas: `CAS ${n} F/L PRES — 공급 라인 5 ± 0.5 psi 미만 · 승압 펌프 17 ~ 19 psi · 펌프 없이 엔진이 빨아들이면 4 psi · TQS 연료차단 레버 CLOSE 면 0(Fuel 화면 MFSOV ${n} CLOSE)` }]; }),
+    ['교차공급 밸브(X-FEED)', [3.0, 0, 1.6], ['fu'], { k: ['fu:ffd'], cas: 'X-FEED ENG1 — BP2 가 1번 라인을 · ENG2 — BP1 이 2번 라인을(약 5초 뒤 압력이 선다) · Fuel 화면 점선 · FUEL XFEED(녹)' }],
+    ['주 탱크 이송 펌프(XFER)', [3.6, 0, 1.2], ['fu'], { k: ['fu:fqd'], cas: 'XFER 1,000 lbs/h — LH: FWD → AFT · RH: AFT → FWD · AUTO: 비행 중 기내 400 ~ 2,000 lbs 에서 좌우 차 100 lbs 넘으면 · CAS FUEL IMBALANCE — 300 lbs(1,800 아래 150) 넘게 30초' }],
     ['피토 · 정압(기수)', [8.55, 0.62, 2.2], ['sn'], { k: [] }], ['전파 고도계 안테나', [4.0, 0, 0.86], ['sn'], { k: ['sn:sxrs'] }], ['GPS 안테나', [-3.5, 0, 3.48], ['sn'], { k: ['sn:sxrs'] }],
     ['HUMS 장비(DAU)', [7.3, 0.35, 1.72], ['hm'], { k: ['hm:hfne', 'hm:hfna'] }],
     ['착륙 장치(착지 강하율)', [0.84, 1.7, 0.95], ['af'], { k: ['af:hlmx'] }], ['콜렉티브(리깅 · 필요 동력)', [6.0, -0.55, 1.8], ['af'], { k: ['af:pwco', 'af:pwhv', 'af:pwcr'] }],
@@ -284,10 +320,12 @@
   const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], tgbc: [17], nac1: [18], nac2: [19], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
 
   // HUMS 카드가 없는 계통(입체에서만 본다) — 키: [아이콘, 이름]
-  //   [아이콘, 이름, 색 풀이 [[색, 글] …]]
-  const M3_XSYS = {
-    hy: ['💧', '유압', [[M3_HYC[1], '1번'], [M3_HYC[2], '2번'], [M3_HYC.e, '비상 펌프'], [M3_HYC.b, '두 계통 함께(MRA · TRA)']]],
-    el: ['⚡', '전기', [[M3_ELC.ac, 'AC 115 V(발전기 · AC 버스)'], [M3_ELC.dc, 'DC 28 V(TRU · DC 버스)'], [M3_ELC.bt, '배터리'], [M3_ELC.x, 'APU GEN · 지상 전원']]],
+  const M3_XSYS = { hy: ['💧', '유압'], el: ['⚡', '전기'] };
+  // 배관 · 배선을 제 색으로 칠하는 계통 — 색 풀이 [[색, 글] …](연료는 HUMS 카드가 있는 계통 — 셀은 판정 색 · 배관만 제 색)
+  const M3_LEG = {
+    hy: [[M3_HYC[1], '1번'], [M3_HYC[2], '2번'], [M3_HYC.e, '비상 펌프'], [M3_HYC.b, '두 계통 함께(MRA · TRA)']],
+    el: [[M3_ELC.ac, 'AC 115 V(발전기 · AC 버스)'], [M3_ELC.dc, 'DC 28 V(TRU · DC 버스)'], [M3_ELC.bt, '배터리'], [M3_ELC.x, 'APU GEN · 지상 전원']],
+    fu: [[M3_FUC[1], '1번 엔진 공급(BP1 · MFSOV 1)'], [M3_FUC[2], '2번 엔진 공급(BP2 · MFSOV 2)'], [M3_FUC.x, '교차공급(X-FEED)'], [M3_FUC.t, '이송(XFER · F5 · AUX)']],
   };
 
   // ══ 판정 — 센서마다 가장 나쁜 지표 ══
@@ -334,13 +372,13 @@
     F.sort((a, b) => b.dep - a.dep);
     F.forEach(({ f, Q }) => {
       const nrm = f.nm || _n(_x([0, 1, 2].map(j => f.P[1][j] - f.P[0][j]), [0, 1, 2].map(j => f.P[2][j] - f.P[0][j]))), ld = _dot(nrm, _L), lit = f.nm ? 0.5 + 0.5 * Math.max(0, ld) : 0.55 + 0.45 * Math.abs(ld);
-      const hi = on(f) && (focus || f.kind !== 'shell') && !(f.hc && !focus), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = (f.hc && focus && f.sys.some(k => M3_XSYS[k] && focus.includes(k))) ? f.hc : MX_LV[lv][2];
+      const hi = on(f) && (focus || f.kind !== 'shell') && !(f.hc && !focus), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = (f.hc && focus && f.sys.some(k => M3_LEG[k] && focus.includes(k))) ? f.hc : MX_LV[lv][2];
       let fill, stroke = null;
       if (f.kind === 'shell') {
         if (focus && on(f)) { fill = _shade(col, lit, f.part === 'body' ? 0.16 : 0.42); stroke = f.nm ? null : _shade(col, 1, 0.5); }
         else fill = f.c ? _rgbA(f.c, lit, focus ? 0.13 : 0.4) : `rgba(120,170,210,${0.05 + 0.05 * lit})`;
       } else if (f.kind === 'pipe') { fill = hi ? _shade(col, lit * 1.1, 0.95) : 'rgba(150,130,90,.3)'; }
-      else if (hi) { fill = _shade(col, lit * 0.95, f.kind === 'blade' ? 0.6 : 0.9); stroke = f.nm ? null : _shade(col, 1.25, 0.9); }
+      else if (hi) { fill = _shade(col, lit * 0.95, f.kind === 'blade' ? 0.6 : f.part.startsWith('cell') ? 0.32 : 0.9); stroke = f.nm ? null : _shade(col, 1.25, 0.9); }
       else if (f.c) fill = _rgbA(f.c, lit, focus ? 0.22 : 0.75);
       else { fill = `rgba(70,90,108,${0.18 * lit + 0.06})`; stroke = 'rgba(120,150,175,.22)'; }
       g.beginPath(); Q.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath();
@@ -393,7 +431,7 @@
     const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — ${k === 'el' ? '배선' : '배관'} · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
     const title = ctx === 'ra' ? '🚁 입체 — 진동 센서(가속도계) 자리' : `🚁 입체 기체 — ${cur ? `${cur.ic} ${escHtml(cur.n)} 부위 · 센서` : '모든 계통(카드를 고르면 그 계통만 밝힘)'}`;
     return `<div class="mt-card wide"><h3>${title}</h3><div class="m3-wrap"><canvas id="mt-3d-${ctx}" aria-label="입체 기체 — 계통 부위 · 센서 자리"></canvas>
-      <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${M3_XSYS[sys] ? `<div class="mt-note">${M3_XSYS[sys][2].map(([c, t]) => `<span style="color:${c}">━</span> ${t}`).join(' · ')}</div>` : ''}
+      <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${M3_LEG[sys] ? `<div class="mt-note">${M3_LEG[sys].map(([c, t]) => `<span style="color:${c}">━</span> ${t}`).join(' · ')}</div>` : ''}
         <div class="m3-info" id="mt-3d-info-${ctx}" style="border-left-color:${hov ? MX_LV[hov.lv][2] : '#4a5a68'}">${hov ? _infoHtml(hov) : '<span class="mt-dim">센서를 누르거나 목록에서 고르면 판정 · 근거가 나옵니다.</span>'}</div>
         <div class="m3-list">${list.map(s => `<button type="button" class="${_m3.hov === s.i ? 'on' : ''}" data-mt="${ctx}:s3:${s.i}"><i style="background:${MX_LV[s.lv][2]}"></i><span>${s.acc ? `<b>${s.acc}</b> ` : ''}${escHtml(s.n)}</span><em>${MX_LV[s.lv][0]}</em></button>`).join('')}</div>
         <div class="mt-note">${['exc', 'cau', 'wat', 'ok', ''].map(k => `${MX_LV[k][0]} ${MX_LV[k][1].split(' — ')[0]}`).join(' · ')} — 부위 색은 그 부위 센서 · 계통 판정. 모양 · 자리는 어림입니다(실제 장착 위치는 정비 교범 · HUMS 설치 도면).</div></div></div></div>`;
