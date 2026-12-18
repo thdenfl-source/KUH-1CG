@@ -229,7 +229,8 @@ try {
       document.querySelector('#mt-body .m3-list button').click(); await raf(); out.i3 = (document.getElementById('mt-3d-info-hl') || {}).textContent || '';
       document.querySelector('#mt-body [data-mt="hl:v3:top"]').click(); await raf(); out.v3 = !!document.getElementById('mt-3d-hl');
       mtHlPick('dt'); await raf(); out.dt3 = q('.m3-list button').length;
-      mtHlPick('fu'); await raf(); out.fu3 = [...q('.m3-list span')].map(e => e.textContent).filter(t => /^(FWD|FT1|FT2|AFT|F5) 셀|EXT AUX/.test(t)).length; mtHlPick('e1'); await raf();
+      mtHlPick('fu'); await raf(); out.fu3 = [...q('.m3-list span')].map(e => e.textContent).filter(t => /^(FWD|FT1|FT2|AFT|F5) 셀|EXT AUX/.test(t)).length;
+      mtHlPick('oil'); await raf(); const ob = [...q('.m3-list button')]; out.oil3 = ob.length; (ob.find(b => /MAIN P/.test(b.textContent)) || {}).click?.(); await raf(); out.oilI = (document.getElementById('mt-3d-info-hl') || {}).textContent || ''; mtHlPick('e1'); await raf();
       const tt = mtTrendAll().filter(s => s.tail === t), at = tt[tt.length - 6].t0 - 3600e3, w = document.getElementById('mt-wrap');
       w.querySelector('[data-mtxin="t"]').value = new Date(at - new Date(at).getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
       w.querySelector('[data-mtxin="sys"]').value = 'e1'; w.querySelector('[data-mtxin="txt"]').value = '1번 엔진 압축기 세척';
@@ -243,7 +244,7 @@ try {
       return out;
     });
     ok(an.cards === 10 && /주의|초과|관찰/.test(an.e1) && an.cal > 0 && an.map >= 10 && an.an === 1 && an.det >= 4, `🏥 기체 건강 — 계통 카드 10 · 1번 엔진 '${an.e1}' · 달력 · 호기 × 계통 · 이상 점수 · 자세히 그림 ${an.det}`);
-    ok(an.c3 && an.s3 >= 5 && /1번/.test(an.i3) && an.v3 && an.dt3 >= 17 && an.fu3 === 7, `🚁 입체 기체 — 1번 엔진 센서 ${an.s3} · 구동계 ${an.dt3} · 연료 셀 · 보조탱크 ${an.fu3} · 고른 센서 '${an.i3.slice(0, 60)}'`);
+    ok(an.c3 && an.s3 >= 5 && /1번/.test(an.i3) && an.v3 && an.dt3 >= 17 && an.fu3 === 7 && an.oil3 >= 10 && /50 psi/.test(an.oilI), `🚁 입체 기체 — 1번 엔진 센서 ${an.s3} · 구동계 ${an.dt3} · 연료 셀 · 보조탱크 ${an.fu3} · 오일 ${an.oil3} '${an.oilI.slice(0, 50)}' · 고른 센서 '${an.i3.slice(0, 60)}'`);
     ok(an.mx === 1 && an.ls && /세척/.test(an.ba) && /→/.test(an.ba), `🔧 정비 기록 — kuh.mtMx 에 저장 · 정비 앞뒤 견줌 ${an.ba.slice(0, 120)}`);
     ok(an.an_eng >= 10 && an.an_oil >= 6 && an.an_use >= 3 && an.an_sen === 5 && an.an_af === 6, `🔬 계통 분석 — 갈래마다 그림 ${JSON.stringify(Object.fromEntries(Object.entries(an).filter(([k]) => k.startsWith('an_'))))}`);
     ok(an.ra_pol >= 2 && an.ra_bl >= 1 && an.ra_gm >= 1 && an.ra_cd >= 3 && an.loc === 11 && /엔진 성능|행어/.test(an.dx), `🌀 로터 · 구동계 — 극좌표 · 블레이드 · 구동계 지도 ${an.loc}곳 · 행렬 · 조건 · 진단 '${an.dx}'`);

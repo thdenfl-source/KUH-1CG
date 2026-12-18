@@ -12,9 +12,9 @@
 // (앱에는 이와 다른 '화면 잠금'(#lock-overlay · 07-sim.js)이 따로 있다 — 이름을 gate 로 가른다)
 // ─────────────────────────────────────────────────────────────
 (function () {
-  // KUH-1CG 저장소 — 이 앱의 비밀번호 하나(판과 상관없이)
-  //   둘 — 영문 자판으로 친 것 · 한글 자판으로 친 것(같은 글쇠를 누르면 한글이 된다) 어느 쪽이든 맞다
-  const LOCK_HASH = ['fe5f103afb59882d3b0f38d61152a835729626559128e397cff9d09bfc25d92e', '2b174d5d1bdb8354315ab2eba7850a2a3ae7b8922e4dcc2f40c7a00bfaed1a30'];
+  // KUH-1CG 저장소 — 이 앱의 비밀번호 하나(판과 상관없이 · 2026-12 바꿈)
+  //   셋 — 한글로 친 것 · 영문 자판으로 친 것(같은 글쇠 — 소문자 · 대문자) 어느 쪽이든 맞다(영문은 대소문자를 가리지 않는다 — lockCheck)
+  const LOCK_HASH = ['f72615c8c002ae83f88a87e5558fcfb988dd4a4ba3c5a0d6abbdeb8c43646eb0', '435c606b157e205990b1f628a55204cf048c7989dce98e8030dc0ca70cedb173', '506965389490769b980608c048d24bda0b62a27eda0d877e97f49a9c9777c445'];
   const LOCK_KEY  = 'kuhUnlocked';   // KUH-1CG 저장소 — shinesong(vfrUnlocked)과 같은 주소라도 따로 푼다
 
   // SHA-256(UTF-8) → 16진 문자열. 보안 맥락(https)이 아니어도 돌도록 직접 셈한다.
@@ -89,11 +89,12 @@
   const urlAgain = /[?&]choose=1(?:&|$)/.test(location.search);
   try { again = ok && (sessionStorage.getItem('vfrChooseAgain') === '1' || urlAgain); if (again) sessionStorage.setItem('vfrChooseAgain', '1'); } catch (e) { again = false; }
   window.gateLocked = !ok || again;
-  // 맞나 — 글자 그대로(빈칸 · 대소문자도 정확히) · 다만 한글은 완성형(NFC)으로 맞춘다(맥 등은 같은 글자를 자모로 풀어 보낸다)
+  // 맞나 — 빈칸까지 그대로 · 한글은 완성형(NFC)으로 맞춘다(맥 등은 같은 글자를 자모로 풀어 보낸다)
+  //   KUH-1CG 저장소 — 영문은 대소문자를 가리지 않는다(Caps Lock 이 켜져 있어도 · 섞어 쳐도 맞다)
   window.lockCheck = pw => {
     let s = String(pw == null ? '' : pw);
     try { s = s.normalize('NFC'); } catch (e) { /* 그만 */ }
-    return LOCK_HASH.includes(sha256Hex(s));
+    return [s, s.toLowerCase(), s.toUpperCase()].some(v => LOCK_HASH.includes(sha256Hex(v)));
   };
   window.vfrSha256 = str => sha256Hex(String(str));
   window.lockHashes = () => LOCK_HASH.slice();          // 이 판의 비밀번호 해시(사본) — 검사가 평문 없이 판마다 다른지 본다   // 다른 접근 코드(공항 ALL 등)도 평문 없이 해시로 견준다
