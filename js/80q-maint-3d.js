@@ -52,6 +52,7 @@
   const M3_HYC = { 1: '#3fa9ff', 2: '#3fd18a', e: '#ffb020', b: '#c58cff' };   // 유압 1 · 2 · 비상 펌프 · 두 계통 함께(MRA · TRA)
   const M3_FUC = { 1: '#3fa9ff', 2: '#3fd18a', t: '#ffb020', x: '#c58cff' };   // 연료 1번 엔진 공급 · 2번 · 이송(XFER · F5 · AUX) · 교차공급(X-FEED)
   const M3_ECC = { b: '#ff7a45', r: '#4fd3ff', a: '#3fd18a', o: '#c58cff' };   // 공조 블리드(뜨거운 공기) · 냉매 · 조화 공기 덕트 · 바깥 공기
+  const M3_AIC = { b: '#ff7a45', h: '#ffd23f', d: '#ff6fb5', c: '#4fd3ff' };   // 방빙 엔진 블리드 · 전기 히터(115 V AC) · 로터 블레이드 제빙 · 착빙 탐지 · 제어
   const M3_ELC = { ac: '#ffd23f', dc: '#4fd3ff', bt: '#ff8a3d', x: '#c58cff' };   // 전기 AC 115V · DC 28V · 배터리 · APU GEN · 지상 전원
   // 배관 — 꺾은 선을 가는 관으로(kind 'pipe')
   function _pipe(pts, part, sys, rr = 0.028) { for (let i = 0; i < pts.length - 1; i++) _cyl(pts[i], pts[i + 1], rr, part, sys, 5, 'pipe'); }
@@ -243,6 +244,40 @@
       _box([4.4, -0.95, 2.6], [0.2, 0.06, 0.2], 'ecrt', ['ec']);                                                 // 실내 공기 되돌림(CABIN AIR)
       _pipe([[4.4, -0.9, 2.68], [5.0, -0.6, 3.0], [5.45, -0.15, 3.05]], 'eco', ['ec'], 0.035);
     });
+    // 방 · 제빙 — 시뮬레이터 흰수리 6계통(36h-kuhsys3.js ⑨ · 17-upper.js ENG ANTI ICE · WINDSHIELD ANTI ICE · WIRE CUTTER · PITOT HEAT ·
+    //   19-lower.js BLADE DEICE · 착빙 강도계 · 36b-kuhcas.js CAS · FLM 1.8)을 따른 어림
+    //   엔진 방빙 — 압축기 블리드 → 방빙 밸브(AISBV) → 엔진 앞(입구 안내 깃) · 공기흡입구 히터매트 좌 · 우 · 중앙(115 V AC · AC-ESS 1 · 2)
+    //   윈드실드 · 피토 · 와이어 커터 — 전기 히터 · 로터 블레이드 제빙 — 제어기 → 마스트 슬립링 → 주로터 날개(1 · 3 → 2 · 4 쌍) · 꼬리로터 네 날개
+    _tint(M3_AIC.b, () => [[1, -1], [2, 1]].forEach(([n, s]) => {
+      const o = ['ai', 'e' + n];
+      _box([2.95, s * 1.22, 4.1], [0.16, 0.1, 0.14], 'aisbv' + n, o);                                         // 엔진 방빙 밸브(AISBV)
+      _pipe([[2.55, s * 1.2, 4.0], [2.87, s * 1.22, 4.08]], 'aib' + n, o, 0.026);
+      _pipe([[3.03, s * 1.22, 4.1], [3.3, s * 1.18, 4.12], [3.42, s * 1.0, 4.18]], 'aib' + n, o, 0.026);        // → 엔진 앞(입구 안내 깃)
+    }));
+    _tint(M3_AIC.h, () => {
+      [[-0.33, 0.4], [0, 0.1], [0.33, 0.4]].forEach(([y, w]) => _box([5.98, y, 3.95], [0.05, w, 0.42], 'aimat', ['ai', 'sn']));   // 공기흡입구 히터매트 좌 · 중앙 · 우
+      [-1, 1].forEach(s => {
+        _add([[8.22, s * 0.08, 2.55], [8.22, s * 0.82, 2.55], [7.35, s * 0.78, 3.3], [7.35, s * 0.08, 3.3]], 'aiws', ['ai'], 'solid');   // 윈드실드 방빙(PLT · CPLT)
+        _pipe([[4.95, s * 0.45, 3.27], [5.5, s * 0.3, 3.6], [5.9, s * 0.25, 3.78]], 'aiw', ['ai'], 0.018);                // AC-ESS → 흡입구 히터매트
+        _pipe([[5.15, s * 0.5, 3.2], [6.4, s * 0.72, 3.15], [7.35, s * 0.6, 3.25]], 'aiw', ['ai'], 0.018);               // → 윈드실드
+        _pipe([[6.4, s * 0.72, 3.15], [7.6, s * 0.7, 2.4], [8.45, s * 0.62, 2.2]], 'aiw', ['ai', 'sn'], 0.016);          // → 피토 히터
+      });
+      _box([7.15, 0, 3.55], [0.34, 0.06, 0.1], 'aiwc', ['ai']); _box([8.25, 0, 1.12], [0.34, 0.06, 0.1], 'aiwc', ['ai']);   // 와이어 커터(위 · 아래)
+      _pipe([[6.4, 0.72, 3.15], [6.9, 0.2, 3.45], [7.0, 0, 3.52]], 'aiw', ['ai'], 0.016);
+      _pipe([[7.6, -0.7, 2.4], [8.1, -0.2, 1.3], [8.1, 0, 1.15]], 'aiw', ['ai'], 0.016);
+    });
+    _tint(M3_AIC.d, () => {
+      _box([1.6, 0.65, 3.28], [0.3, 0.22, 0.16], 'bdic', ['ai']);                                                // 블레이드 제빙 제어 · 배전
+      _pipe([[4.9, 0.45, 3.27], [4.4, 0.62, 3.3], [1.75, 0.65, 3.3]], 'bdiw', ['ai'], 0.02);                      // AC-NON ESS → 제어기
+      _pipe([[1.6, 0.65, 3.36], [2.4, 0.3, 3.6], [R.x, 0.1, 4.4], [R.x, 0.1, 5.1]], 'bdiw', ['ai', 'mr'], 0.02);   // → 마스트 슬립링
+      _cyl([R.x, 0, 5.12], [R.x, 0, 5.3], 0.16, 'bdisr', ['ai', 'mr'], 10);                                       // 슬립링
+      for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);   // 주로터 날개 가열 매트(앞전)
+        _pipe([[R.x + 0.8 * c, 0.8 * sn, R.z + 0.07], [R.x + 6.8 * c, 6.8 * sn, R.z + 0.07]], 'bdim', ['ai', 'mr'], 0.035); }
+      _pipe([[1.45, 0.65, 3.3], [-1.0, 0.3, 3.46], [-7.0, 0.22, 3.52], [-8.3, 0.32, 4.25], [T.x, T.y - 0.04, T.z]], 'bdiw', ['ai', 'tr'], 0.018);   // → 꼬리로터
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a), y = T.y + 0.09;   // 꼬리로터 날개 가열 매트
+        _pipe([[T.x + 0.25 * c, y, T.z + 0.25 * sn], [T.x + 1.4 * c, y, T.z + 1.4 * sn]], 'bdim', ['ai', 'tr'], 0.03); }
+    });
+    _tint(M3_AIC.c, () => _box([6.0, 0.78, 3.05], [0.18, 0.08, 0.12], 'icedet', ['ai']));                         // 착빙 탐지기(ICE DET)
     // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
     Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
     // 연료 배관 — 시뮬레이터 흰수리 연료 계통(18-system.js fuelLine · 이송 · Fuel 화면 · 19-lower.js FUEL 패널)을 따른 어림
@@ -335,6 +370,14 @@
     ...[1, 2].map(n => [`${n}번 엔진 블리드 공기`, [2.3, (n === 1 ? -1 : 1) * 0.95, 3.85], ['ec', 'e' + n], { k: [`e${n}:tgtm`], cas: `AIR SOUR ENG — 엔진 블리드(난방 HEAT · 시동 공기) · 밸브 점검 TGT +3 °C(새는 밸브 +8 °C) · HIT · EPAC 점검은 AIR SOUR · ECS OFF` }]),
     ['APU 블리드 · 공기 공급원 밸브(AIR SOUR)', [1.0, 0, 3.68], ['ec'], { k: [], cas: 'AIR SOUR ENG · OFF · APU — 엔진 블리드 또는 APU 공기 · EMER APU START → AIR SOURCE APU 로 엔진 재시동' }],
     ['바깥 공기 흡입 · 되돌림(AIR SEL)', [5.75, 0.3, 3.5], ['ec'], { k: [], cas: 'AIR SEL EXT AIR — 바깥 공기(VENT) · CABIN AIR — 실내 공기를 되돌려 다시 냉방 · 난방' }],
+    // 방 · 제빙 — HUMS 자료에는 없는 계통(입체의 '🧊 방빙 계통' 단추) · 자리와 시뮬레이터 · 교범(FLM 1.8) 한계만
+    ...[1, 2].map(n => [`${n}번 엔진 방빙(ENG ANTI ICE NO${n})`, [2.95, (n === 1 ? -1 : 1) * 1.22, 4.28], ['ai', 'e' + n], { k: [], cas: `CAS ${n} ENG A/I ON(알림) · 비행 중 외기 12 °C 아래에서 켠다 · FADEC 자동 차단 외기 15 °C 초과 · T1 13 °C 이상 · AISBV 는 NG 87 % 아래면 저절로 열림 · 최대 가용 토크 −14 %(히터와 함께 −18 %) · TQ 10 % 이하면 완전 방빙 안 됨 · 지상 점검은 60초 안에 OFF` }]),
+    ['공기흡입구 히터매트(좌 · 중앙 · 우)', [6.02, 0, 4.25], ['ai', 'sn'], { k: [], cas: 'CAS 1 · 2 INLET A/I — 온도 감지기 3개 중 하나라도 112 °C 이상 · 79 °C 이하로 제어 · 115 V AC(INTK HTR 1 · 2 — AC-ESS BUS 1 · 2) · 엔진 방빙을 켜면 함께' }],
+    ['윈드실드 방빙(PLT · CPLT)', [7.75, 0.45, 3.05], ['ai'], { k: [], cas: 'CAS WINDSHIELD LH · RH FAIL — 그쪽 방빙장치 고장 · WSHLD HTR 1 · 2(AC-ESS BUS 1 · 2) · APU GEN 단독에 비상 유압 펌프 · 흡입구 방빙과 함께 2분 넘게 쓰지 않는다' }],
+    ['로터 블레이드 제빙(BLADE DEICE)', [4.2, 1.25, 5.62], ['ai', 'mr'], { k: [], cas: 'POWER ON → 4초 뒤 PBIT 15초 → POWER 등 · 75초 식힘 · AUTO: 외기 · LWC 로 가열 · 쉼 시간 — 주로터 1 · 3 → 2 · 4 쌍 차례 · 꼬리로터 네 날개 함께 · 외기 4 °C 넘으면 데우지 않음 · 제빙 뒤 약한 2/REV 10 ~ 30초 · AC-NON ESS(APU GEN 단독은 TEST 만)' }],
+    ['꼬리로터 블레이드 제빙', [-8.55, 0.62, 4.95], ['ai', 'tr'], { k: [], cas: '주로터 쌍이 데워질 때 꼬리로터 네 날개를 함께 데운다(BLADE DEICE)' }],
+    ['착빙 탐지기 · 강도계(ICE DET)', [6.0, 0.85, 3.22], ['ai'], { k: [], cas: 'CAS ICE DETECD — BLADE DEICE POWER OFF 에서 착빙 감지 · 강도 T 0.25 · L 0.5 · M 1.0 g/m³(그 위 H — 비행 금지) · 착빙은 외기 4 °C 이하 · 보이는 습기 · 6계통이 모두 돌아야 M 까지' }],
+    ['와이어 커터 방빙(WIRE CUTTER)', [7.15, 0, 3.7], ['ai'], { k: [], cas: 'CAS WIRE CUTTER — 와이어 커터 결함 · WIRECUTR HTR 1 · 2(AC-ESS BUS 1 · 2)' }],
     ['휠 브레이크(1번 계통)', [0.84, -1.62, 0.62], ['hy', 'af'], { k: [], cas: '1번 계통만 — 1 RSVR LOW 면 휠 브레이크 없음(주기 브레이크로 멈춘다)' }],
     // 로터 · 센서 · 연료 · HUMS · 기체
     ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
@@ -350,7 +393,7 @@
       return [`${n}번 공급 라인 압력 · 차단 밸브(${n} F/L PRES · MFSOV ${n})`, [2.72, s * 0.9, 3.48], ['fu', 'e' + n], { k: [`e${n}:ffr`], cas: `CAS ${n} F/L PRES — 공급 라인 5 ± 0.5 psi 미만 · 승압 펌프 17 ~ 19 psi · 펌프 없이 엔진이 빨아들이면 4 psi · TQS 연료차단 레버 CLOSE 면 0(Fuel 화면 MFSOV ${n} CLOSE)` }]; }),
     ['교차공급 밸브(X-FEED)', [3.0, 0, 1.6], ['fu'], { k: ['fu:ffd'], cas: 'X-FEED ENG1 — BP2 가 1번 라인을 · ENG2 — BP1 이 2번 라인을(약 5초 뒤 압력이 선다) · Fuel 화면 점선 · FUEL XFEED(녹)' }],
     ['주 탱크 이송 펌프(XFER)', [3.6, 0, 1.2], ['fu'], { k: ['fu:fqd'], cas: 'XFER 1,000 lbs/h — LH: FWD → AFT · RH: AFT → FWD · AUTO: 비행 중 기내 400 ~ 2,000 lbs 에서 좌우 차 100 lbs 넘으면 · CAS FUEL IMBALANCE — 300 lbs(1,800 아래 150) 넘게 30초' }],
-    ['피토 · 정압(기수)', [8.55, 0.62, 2.2], ['sn'], { k: [] }], ['전파 고도계 안테나', [4.0, 0, 0.86], ['sn'], { k: ['sn:sxrs'] }], ['GPS 안테나', [-3.5, 0, 3.48], ['sn'], { k: ['sn:sxrs'] }],
+    ['피토 · 정압(기수)', [8.55, 0.62, 2.2], ['sn', 'ai'], { k: [], cas: 'PITOT HEAT OFF · AUTO · ON — AUTO 지상 50 % · 공중 100 % · CAS PITOT HEAT — 히터 1 · 2 중 하나 고장(스위치 OFF 도) · PITOT HTR 1 · 2(AC-ESS BUS)' }], ['전파 고도계 안테나', [4.0, 0, 0.86], ['sn'], { k: ['sn:sxrs'] }], ['GPS 안테나', [-3.5, 0, 3.48], ['sn'], { k: ['sn:sxrs'] }],
     ['HUMS 장비(DAU)', [7.3, 0.35, 1.72], ['hm'], { k: ['hm:hfne', 'hm:hfna'] }],
     ['착륙 장치(착지 강하율)', [0.84, 1.7, 0.95], ['af'], { k: ['af:hlmx'] }], ['콜렉티브(리깅 · 필요 동력)', [6.0, -0.55, 1.8], ['af'], { k: ['af:pwco', 'af:pwhv', 'af:pwcr'] }],
   ]);
@@ -359,12 +402,13 @@
   const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], tgbc: [17], nac1: [18], nac2: [19], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
 
   // HUMS 카드가 없는 계통(입체에서만 본다) — 키: [아이콘, 이름]
-  const M3_XSYS = { hy: ['💧', '유압'], el: ['⚡', '전기'], ec: ['❄', '공조'] };
+  const M3_XSYS = { hy: ['💧', '유압'], el: ['⚡', '전기'], ec: ['❄', '공조'], ai: ['🧊', '방빙'] };
   // 배관 · 배선을 제 색으로 칠하는 계통 — 색 풀이 [[색, 글] …](연료는 HUMS 카드가 있는 계통 — 셀은 판정 색 · 배관만 제 색)
   const M3_LEG = {
     hy: [[M3_HYC[1], '1번'], [M3_HYC[2], '2번'], [M3_HYC.e, '비상 펌프'], [M3_HYC.b, '두 계통 함께(MRA · TRA)']],
     el: [[M3_ELC.ac, 'AC 115 V(발전기 · AC 버스)'], [M3_ELC.dc, 'DC 28 V(TRU · DC 버스)'], [M3_ELC.bt, '배터리'], [M3_ELC.x, 'APU GEN · 지상 전원']],
     ec: [[M3_ECC.b, '블리드 공기(난방 · AIR SOUR)'], [M3_ECC.r, '냉매(압축기 · 응축기 · 증발기)'], [M3_ECC.a, '조화 공기 덕트 · 송풍구'], [M3_ECC.o, '바깥 공기 · 되돌림(AIR SEL)']],
+    ai: [[M3_AIC.b, '엔진 방빙(블리드 · AISBV)'], [M3_AIC.h, '전기 히터(흡입구 · 윈드실드 · 피토 · 와이어 커터)'], [M3_AIC.d, '로터 블레이드 제빙'], [M3_AIC.c, '착빙 탐지기']],
     fu: [[M3_FUC[1], '1번 엔진 공급(BP1 · MFSOV 1)'], [M3_FUC[2], '2번 엔진 공급(BP2 · MFSOV 2)'], [M3_FUC.x, '교차공급(X-FEED)'], [M3_FUC.t, '이송(XFER · F5 · AUX)']],
   };
 
@@ -468,7 +512,7 @@
     const hov = _m3.SE[_m3.hov];
     const vb = Object.keys(M3_VIEW).map(k => `<button type="button" class="mt-btn" data-mt="${ctx}:v3:${k}">${{ iso: '입체', side: '옆', top: '위', front: '앞', rear: '뒤' }[k]}</button>`).join('') +
       `<button type="button" class="mt-btn" data-mt="${ctx}:v3:z+">＋</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:all" title="기체 전체가 보이게">⤢</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:z-">－</button>`;
-    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — ${k === 'el' ? '배선' : k === 'ec' ? '덕트 · 배관' : '배관'} · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
+    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — ${k === 'el' ? '배선' : k === 'ec' ? '덕트 · 배관' : k === 'ai' ? '배관 · 히터' : '배관'} · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
     const title = ctx === 'ra' ? '🚁 입체 — 진동 센서(가속도계) 자리' : `🚁 입체 기체 — ${cur ? `${cur.ic} ${escHtml(cur.n)} 부위 · 센서` : '모든 계통(카드를 고르면 그 계통만 밝힘)'}`;
     return `<div class="mt-card wide"><h3>${title}</h3><div class="m3-wrap"><canvas id="mt-3d-${ctx}" aria-label="입체 기체 — 계통 부위 · 센서 자리"></canvas>
       <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${M3_LEG[sys] ? `<div class="mt-note">${M3_LEG[sys].map(([c, t]) => `<span style="color:${c}">━</span> ${t}`).join(' · ')}</div>` : ''}
