@@ -47,6 +47,9 @@
     for (let k = 0; k < n; k++) { const k2 = (k + 1) % n; _add([A[k], A[k2], B[k2], B[k]], part, sys, kind); }
     _add(A.slice().reverse(), part, sys, kind); _add(B, part, sys, kind);
   }
+  // 제 색으로 칠할 부위(HUMS 판정이 없는 계통 — 유압: 1번 · 2번 · 비상 · 두 계통 함께) — 그 사이에 더한 면에 색을 붙인다
+  function _tint(hc, fn) { const n0 = _face.length; fn(); for (let i = n0; i < _face.length; i++) _face[i].hc = hc; }
+  const M3_HYC = { 1: '#3fa9ff', 2: '#3fd18a', e: '#ffb020', b: '#c58cff' };   // 유압 1 · 2 · 비상 펌프 · 두 계통 함께(MRA · TRA)
   // 배관 — 꺾은 선을 가는 관으로(kind 'pipe')
   function _pipe(pts, part, sys, rr = 0.028) { for (let i = 0; i < pts.length - 1; i++) _cyl(pts[i], pts[i + 1], rr, part, sys, 5, 'pipe'); }
   const _x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -145,6 +148,33 @@
     });
     //   APU(엔진 뒤 · 덮개 안 — 자리는 어림) — 오일 압력 · 온도 자동 정지
     _box([-0.5, 0, 3.95], [0.8, 0.5, 0.42], 'apu', ['oil']);
+    // 유압 계통 — 시뮬레이터 흰수리 계통(36g-kuhsys2.js ⑤ 유압 · 36b-kuhcas.js CAS · 18b-sys-cdu.js Aircraft Status)을 따른 배관 어림
+    //   1 · 2번 주 펌프(MGB 뒤 보기 기어박스 AGB · 20 LPM) ← 저장조 · LDIS 모듈 → 메인로터 서보(MRA 셋) · 꼬리 붐 위로 꼬리로터 액추에이터(TRA) — 두 계통이 함께
+    //   비상 전기 펌프(AC-ESS BUS 2 · 12 LPM) → 1번 계통 · 휠 브레이크는 1번 계통만
+    _box([2.05, 0, 4.15], [0.3, 0.5, 0.3], 'agb', ['hy', 'dt']);
+    [[1, -1], [2, 1]].forEach(([n, s]) => _tint(M3_HYC[n], () => {
+      const o = ['hy'];
+      _box([2.05, s * 0.36, 4.15], [0.24, 0.16, 0.18], 'hp' + n, o);                                   // 주 펌프
+      _cyl([1.55, s * 0.42, 3.98], [1.55, s * 0.42, 4.45], 0.09, 'hr' + n, o, 10);                     // 저장조
+      _box([1.85, s * 0.42, 3.86], [0.24, 0.16, 0.18], 'hm' + n, o);                                   // LDIS · 필터 모듈
+      _pipe([[1.55, s * 0.42, 4.0], [1.8, s * 0.38, 4.08], [1.95, s * 0.36, 4.1]], 'hyp' + n, o);       // 저장조 → 펌프(흡입)
+      _pipe([[2.05, s * 0.36, 4.06], [1.96, s * 0.42, 3.95]], 'hyp' + n, o);                            // 펌프 → 모듈
+      _pipe([[1.96, s * 0.42, 3.92], [2.4, s * 0.42, 4.4], [2.75, s * 0.32, 4.4], [3.3, s * 0.1, 4.4]], 'hyp' + n, o);   // 모듈 → MRA
+      _pipe([[1.75, s * 0.42, 3.8], [1.2, s * 0.3, 3.5], [-6.9, s * 0.2, 3.48], [-7.6, s * 0.12, 3.78], [-8.3, s * 0.05, 4.5]], 'hyp' + n, o);   // → TRA(꼬리 붐 위 · 꼬리날개 앞전)
+    }));
+    _tint(M3_HYC.b, () => {
+      [[3.35, 0], [2.75, -0.32], [2.75, 0.32]].forEach(([x, y]) => _cyl([x, y, 4.36], [x, y, 4.86], 0.06, 'mra', ['hy', 'mr'], 8));   // 메인로터 서보 셋(두 실 — 1 · 2번)
+      _cyl([-8.3, -0.08, 4.55], [-8.3, 0.26, 4.55], 0.05, 'tra', ['hy', 'tr'], 8);                                                 // 꼬리로터 액추에이터(두 실)
+    });
+    _tint(M3_HYC.e, () => {
+      _box([1.3, -0.2, 4.35], [0.22, 0.16, 0.16], 'hep', ['hy']);
+      _pipe([[1.3, -0.2, 4.27], [1.75, -0.4, 3.95]], 'hyep', ['hy']);
+    });
+    _tint(M3_HYC[1], () => {   // 휠 브레이크(1번 계통만)
+      _pipe([[1.85, -0.42, 3.77], [1.6, -1.22, 3.2], [1.2, -1.26, 1.05], [0.84, -1.62, 0.5]], 'hybk', ['hy', 'af']);
+      _pipe([[1.2, -1.26, 1.05], [1.2, 1.26, 1.05], [0.84, 1.62, 0.5]], 'hybk', ['hy', 'af']);
+      [-1, 1].forEach(s => _box([0.84, s * 1.62, 0.42], [0.22, 0.08, 0.22], 'brk', ['hy', 'af']));
+    });
     // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
     Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
     // HUMS 장비(기수 전자 장비 칸) · 조종석 콜렉티브
@@ -185,6 +215,15 @@
     ['IGB 오일 온도', [-7.45, -0.24, 3.62], ['oil', 'dt'], { k: [], cas: 'CAS IGB TEMP — −15 °C 미만 · 110 °C 초과' }],
     ['TGB 오일 온도', [-8.55, 0.34, 4.18], ['oil', 'dt', 'tr'], { k: [], cas: 'CAS TGB TEMP — −25 °C 미만 · 94 °C 초과' }],
     ['APU 오일 압력 · 온도', [-0.5, 0.3, 4.2], ['oil'], { k: [], cas: 'APU 자동 정지 — 오일 30 psi 이하 · 163 °C 초과' }],
+    // 유압 — HUMS 자료에는 없는 계통(입체의 '💧 유압 계통' 단추로 본다) · 자리와 시뮬레이터 CAS · EIS 한계만
+    ...[1, 2].flatMap(n => { const s = n === 1 ? -1 : 1;
+      return [[`${n}번 유압 압력(${n} HYD PUMP)`, [2.05, s * 0.36, 4.3], ['hy'], { k: [], cas: `CAS ${n} HYD PUMP — 2,200 psi 미만 · 정상 2,700 ~ 3,200 psi(EIS 빨강 2,200 아래 · 3,600 위) · 주 펌프 20 LPM(AGB)` }],
+        [`${n}번 저장조 유량(${n} RSVR LOW)`, [1.55, s * 0.42, 4.55], ['hy'], { k: [], cas: `CAS ${n} RSVR LOW — 1.3 ~ 1.7 ℓ 미만 · LDIS 가 그 계통을 막는다${n === 1 ? '(1번은 휠 브레이크도 없음 — 주기 브레이크로)' : ''}` }]]; }),
+    ['유압유 온도(HYD TEMP)', [1.85, 0.42, 3.72], ['hy'], { k: [], cas: 'CAS HYD TEMP — 115 ~ 125 °C 초과 · EIS 빨강 135 °C(120 ~ 135 노랑)' }],
+    ['비상 유압 펌프(E-PUMP)', [1.3, -0.2, 4.48], ['hy'], { k: [], cas: 'E-PUMP ON — 공중에서 1번 압력이 2,335 psi 아래로 가기 전에 저절로 · AC-ESS BUS 2 · 12 LPM(조종하는 동안 압력이 처지고 멈추면 2초 안에 돌아옴)' }],
+    ['메인로터 서보(1 · 2 M/R ACT)', [3.35, 0, 4.95], ['hy', 'mr'], { k: [], cas: 'CAS 1 · 2 M/R ACT — 1,800 ~ 2,200 psi 미만 또는 밸브 고장 · 경사 30° 제한' }],
+    ['꼬리로터 액추에이터(1 · 2 T/R ACT)', [-8.3, 0.3, 4.66], ['hy', 'tr'], { k: [], cas: 'CAS 1 · 2 T/R ACT — 1,800 ~ 2,200 psi 미만 또는 밸브 고장 · 경사 30° 제한' }],
+    ['휠 브레이크(1번 계통)', [0.84, -1.62, 0.62], ['hy', 'af'], { k: [], cas: '1번 계통만 — 1 RSVR LOW 면 휠 브레이크 없음(주기 브레이크로 멈춘다)' }],
     // 로터 · 센서 · 연료 · HUMS · 기체
     ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
     ['블레이드 트래커', [4.65, 0.55, 3.55], ['mr'], { k: ['mr:mr|4|tk', 'mr:mr|4|lg', 'mr:mr|2|tk'] }],
@@ -198,6 +237,9 @@
   // 부위 → 판정에 쓰는 센서(부위 색 = 그 센서들 가운데 가장 나쁨 · 없으면 계통 색)
   //   (연료 셀 · 보조탱크는 연료 계통 판정 색)
   const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], tgbc: [17], nac1: [18], nac2: [19], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
+
+  // HUMS 카드가 없는 계통(입체에서만 본다) — 키: [아이콘, 이름]
+  const M3_XSYS = { hy: ['💧', '유압'] };
 
   // ══ 판정 — 센서마다 가장 나쁜 지표 ══
   function _sensEval(S, rows) {
@@ -243,7 +285,7 @@
     F.sort((a, b) => b.dep - a.dep);
     F.forEach(({ f, Q }) => {
       const nrm = f.nm || _n(_x([0, 1, 2].map(j => f.P[1][j] - f.P[0][j]), [0, 1, 2].map(j => f.P[2][j] - f.P[0][j]))), ld = _dot(nrm, _L), lit = f.nm ? 0.5 + 0.5 * Math.max(0, ld) : 0.55 + 0.45 * Math.abs(ld);
-      const hi = on(f) && (focus || f.kind !== 'shell'), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = MX_LV[lv][2];
+      const hi = on(f) && (focus || f.kind !== 'shell') && !(f.hc && !focus), lv = partLv[f.part] || (f.sys.map(k => sysLv[k] || '').sort((a, b) => MX_LV[b][3] - MX_LV[a][3])[0] || ''), col = (f.hc && focus && focus.includes('hy')) ? f.hc : MX_LV[lv][2];
       let fill, stroke = null;
       if (f.kind === 'shell') {
         if (focus && on(f)) { fill = _shade(col, lit, f.part === 'body' ? 0.16 : 0.42); stroke = f.nm ? null : _shade(col, 1, 0.5); }
@@ -294,14 +336,15 @@
         ext = Math.max(1, D[Math.min(D.length - 1, Math.floor(D.length * 0.7))]);
         M3_C = c; _m3.zoom = clamp(4.5 / ext, 1, 2.6); } else { M3_C = M3_C0; _m3.zoom = 1; }
     }
-    const cur = S.find(s => s.k === sys), list = _m3.SE.filter(s => (ctx !== 'ra' || s.acc) && (!_m3.focus || s.sys.some(k => _m3.focus.includes(k))))
+    const cur = S.find(s => s.k === sys) || (M3_XSYS[sys] && { ic: M3_XSYS[sys][0], n: M3_XSYS[sys][1] }), list = _m3.SE.filter(s => (ctx !== 'ra' || s.acc) && (!_m3.focus || s.sys.some(k => _m3.focus.includes(k))))
       .sort((a, b) => (MX_LV[b.lv][3] - MX_LV[a.lv][3]) || a.i - b.i);
     const hov = _m3.SE[_m3.hov];
     const vb = Object.keys(M3_VIEW).map(k => `<button type="button" class="mt-btn" data-mt="${ctx}:v3:${k}">${{ iso: '입체', side: '옆', top: '위', front: '앞', rear: '뒤' }[k]}</button>`).join('') +
       `<button type="button" class="mt-btn" data-mt="${ctx}:v3:z+">＋</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:all" title="기체 전체가 보이게">⤢</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:z-">－</button>`;
+    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — 배관 · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
     const title = ctx === 'ra' ? '🚁 입체 — 진동 센서(가속도계) 자리' : `🚁 입체 기체 — ${cur ? `${cur.ic} ${escHtml(cur.n)} 부위 · 센서` : '모든 계통(카드를 고르면 그 계통만 밝힘)'}`;
     return `<div class="mt-card wide"><h3>${title}</h3><div class="m3-wrap"><canvas id="mt-3d-${ctx}" aria-label="입체 기체 — 계통 부위 · 센서 자리"></canvas>
-      <div class="m3-side"><div class="m3-v">${vb}</div>
+      <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${sys === 'hy' ? `<div class="mt-note">${[[1, '1번'], [2, '2번'], ['e', '비상 펌프'], ['b', '두 계통 함께(MRA · TRA)']].map(([k, t]) => `<span style="color:${M3_HYC[k]}">━</span> ${t}`).join(' · ')}</div>` : ''}
         <div class="m3-info" id="mt-3d-info-${ctx}" style="border-left-color:${hov ? MX_LV[hov.lv][2] : '#4a5a68'}">${hov ? _infoHtml(hov) : '<span class="mt-dim">센서를 누르거나 목록에서 고르면 판정 · 근거가 나옵니다.</span>'}</div>
         <div class="m3-list">${list.map(s => `<button type="button" class="${_m3.hov === s.i ? 'on' : ''}" data-mt="${ctx}:s3:${s.i}"><i style="background:${MX_LV[s.lv][2]}"></i><span>${s.acc ? `<b>${s.acc}</b> ` : ''}${escHtml(s.n)}</span><em>${MX_LV[s.lv][0]}</em></button>`).join('')}</div>
         <div class="mt-note">${['exc', 'cau', 'wat', 'ok', ''].map(k => `${MX_LV[k][0]} ${MX_LV[k][1].split(' — ')[0]}`).join(' · ')} — 부위 색은 그 부위 센서 · 계통 판정. 모양 · 자리는 어림입니다(실제 장착 위치는 정비 교범 · HUMS 설치 도면).</div></div></div></div>`;
@@ -346,6 +389,7 @@
       if (x === 'z+') _m3.zoom = clamp(_m3.zoom * 1.25, 0.5, 4); else if (x === 'z-') _m3.zoom = clamp(_m3.zoom / 1.25, 0.5, 4);
       else if (M3_VIEW[x]) [_m3.yaw, _m3.pitch] = M3_VIEW[x];
       else if (x === 'all') { M3_C = M3_C0; _m3.zoom = 1; }
+      else if (x.startsWith('sys-') && ctx === 'hl') { const k = x.slice(4); mtHlPick(_mx_sys() === k ? '' : k); return; }   // 💧 유압 등 — 다시 누르면 모든 계통
       const cv = document.getElementById('mt-3d-' + ctx); if (cv) _draw(cv);
     } else if (a === 's3') _pick(ctx, +x);
   }
