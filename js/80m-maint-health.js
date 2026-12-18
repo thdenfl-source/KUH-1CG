@@ -263,7 +263,7 @@
     <div class="mt-card wide"><h3>🏥 ${escHtml(tail)} 기체 건강 — 계통마다 가장 나쁜 지표(${rows.length}비행 · ${_mxDay(rows[0].t0)} ~ ${_mxDay(rows[rows.length - 1].t0)})</h3>
       <div class="hl-cards">${cards}</div>
       <div class="mt-note">${['exc', 'cau', 'wat', 'ok'].map(k => `${MX_LV[k][0]} ${MX_LV[k][1]}`).join(' · ')} — σ 는 이 호기의 앞 비행들(4번 이상)로 잰 흩어짐. 카드를 누르면 그 계통의 모든 지표를 아래에 펼칩니다.</div></div>
-    ${mt3dHtml('hl', S, rows, sel ? sel.k : '')}
+    ${mt3dHtml('hl', S, rows, _mx.sys || '')}
     ${sel ? _mxSysHtml(sel) : ''}
     <div class="mt-grid">
       <div class="mt-card"><h3>🗺 호기 × 계통 <span class="mt-dim" style="font-weight:400">· 각 호기의 ${_mx.n || '전체'} 비행</span></h3><div class="mt-scroll"><table class="hl-map mt-nw"><tr><th>호기</th>${S.map(s => `<th title="${escHtml(s.n)}">${s.ic}<br><span style="font-size:10px">${escHtml(s.n.split(' ')[0])}</span></th>`).join('')}</tr>${map}</table></div>
