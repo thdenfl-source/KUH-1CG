@@ -47,6 +47,8 @@
     for (let k = 0; k < n; k++) { const k2 = (k + 1) % n; _add([A[k], A[k2], B[k2], B[k]], part, sys, kind); }
     _add(A.slice().reverse(), part, sys, kind); _add(B, part, sys, kind);
   }
+  // 배관 — 꺾은 선을 가는 관으로(kind 'pipe')
+  function _pipe(pts, part, sys, rr = 0.028) { for (let i = 0; i < pts.length - 1; i++) _cyl(pts[i], pts[i + 1], rr, part, sys, 5, 'pipe'); }
   const _x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const _n = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
   const _dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -122,6 +124,27 @@
     _box([-7.45, 0, 3.58], [0.36, 0.34, 0.3], 'igb', ['dt']);
     _cyl([-7.55, 0, 3.68], [-8.45, 0.06, 4.28], 0.055, 'tds2', ['dt'], 6);
     _box([T.x, 0.17, T.z], [0.42, 0.26, 0.38], 'tgb', ['dt', 'tr']);
+    // 오일 계통 — 시뮬레이터 흰수리 계통(36g-kuhsys2.js MGB 오일 · 36b-kuhcas.js CAS · 36k-kuhsys4.js APU)을 따른 배관 어림
+    //   MGB: 바닥 오일 → 메인 펌프 · 비상 펌프 → 필터 → 오일 냉각기(축이 돌리는 냉각 팬) → 기어 · 베어링 분사(위 매니폴드) — 압력 MAIN P · EM P · TOT P · MGB TEMP
+    _box([2.6, -0.3, 3.52], [0.22, 0.18, 0.16], 'mgbpm', ['oil', 'dt']); _box([2.6, 0.3, 3.52], [0.22, 0.18, 0.16], 'mgbpe', ['oil', 'dt']);
+    _cyl([2.22, -0.12, 3.64], [2.22, -0.12, 3.95], 0.075, 'mgbflt', ['oil'], 8);
+    _pipe([[2.49, -0.3, 3.52], [2.22, -0.3, 3.52], [2.22, -0.12, 3.62]], 'oilp', ['oil']);                     // 메인 펌프 → 필터
+    _pipe([[2.22, -0.12, 3.97], [1.6, -0.15, 3.97], [1.15, -0.15, 3.97]], 'oilp', ['oil']);                   // 필터 → 냉각기
+    _pipe([[1.15, 0.15, 3.78], [1.7, 0.15, 3.78], [2.3, 0.15, 3.78], [2.3, 0.15, 4.37], [3.55, 0.15, 4.37]], 'oilp', ['oil']);   // 냉각기 → 분사 매니폴드
+    _pipe([[2.71, 0.3, 3.52], [2.71, 0.5, 3.6], [2.71, 0.5, 4.22], [3.4, 0.5, 4.22]], 'oilp', ['oil']);        // 비상 펌프 → 분사(냉각기를 거치지 않음)
+    //   엔진 1 · 2(T700-701K): 엔진 오일 탱크 → 펌프 · 필터(바이패스) → 오일 냉각기 → 앞 · 뒤 베어링 → 배유 펌프로 탱크
+    [[1, -0.95], [2, 0.95]].forEach(([n, y]) => {
+      const s = Math.sign(y), o = ['oil', 'e' + n];
+      _box([1.55, y, 3.6], [0.7, 0.3, 0.12], 'eot' + n, o);
+      _cyl([1.0, y + s * 0.3, 3.68], [1.0, y + s * 0.3, 3.9], 0.06, 'eflt' + n, o, 8);
+      _box([2.2, y + s * 0.31, 3.78], [0.36, 0.08, 0.24], 'eoc' + n, o);
+      _pipe([[1.2, y, 3.6], [1.0, y + s * 0.22, 3.68]], 'oilp' + n, o);
+      _pipe([[1.0, y + s * 0.3, 3.92], [2.02, y + s * 0.3, 3.88]], 'oilp' + n, o);
+      _pipe([[2.38, y + s * 0.3, 3.8], [3.0, y + s * 0.2, 3.74], [3.0, y, 3.62]], 'oilp' + n, o);
+      _pipe([[-0.3, y, 3.64], [-0.3, y + s * 0.12, 3.58], [1.2, y + s * 0.12, 3.58]], 'oilp' + n, o);
+    });
+    //   APU(엔진 뒤 · 덮개 안 — 자리는 어림) — 오일 압력 · 온도 자동 정지
+    _box([-0.5, 0, 3.95], [0.8, 0.5, 0.42], 'apu', ['oil']);
     // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
     Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
     // HUMS 장비(기수 전자 장비 칸) · 조종석 콜렉티브
@@ -152,8 +175,16 @@
       return [[`${n}번 TOT 열전대`, [-0.45, y + s * 0.3, 4.15], [e], { k: [`${e}:tgtm`, `${e}:stpk`] }],
         [`${n}번 NG · NP 픽업`, [2.6, y + s * 0.33, 4.15], [e], { k: [`${e}:ngm`, `${e}:acc`, `${e}:rd`, `${e}:st60`] }],
         [`${n}번 연료 흐름 계량기`, [1.6, y + s * 0.38, 3.78], [e, 'fu'], { k: [`${e}:ffr`, 'fu:ffd'] }],
-        [`${n}번 오일 압력 · 온도`, [0.8, y + s * 0.38, 3.76], [e, 'oil'], { k: [`oil:oil${j}`, `oil:oilt${j}`, 'oil:oilp'] }],
+        [`${n}번 오일 압력 · 온도 · 필터`, [0.8, y + s * 0.38, 3.76], [e, 'oil'], { k: [`oil:oil${j}`, `oil:oilt${j}`, 'oil:oilp'], cas: `CAS ${n} ENG OIL P — 20 psi 미만 · 200 psi 초과 · 필터 바이패스 / ${n} ENG OIL T — 150 °C 초과` }],
         [`${n}번 T1 · P0(입구)`, [3.6, y, 4.28], [e, 'sn'], { k: ['sn:sxt1', 'sn:sxp0', `${e}:tgtm`] }]]; }),
+    // 오일 — MGB · IGB · TGB · APU(HUMS 자료에는 없는 센서 — 자리와 시뮬레이터 CAS 한계만)
+    ['MGB 메인 펌프 압력(MAIN P)', [2.6, -0.3, 3.4], ['oil', 'dt'], { k: [], cas: 'CAS MGB MAIN P — 50 psi 이하(주의)' }],
+    ['MGB 비상 펌프 압력(EM P)', [2.6, 0.3, 3.4], ['oil', 'dt'], { k: [], cas: 'CAS MGB EM P — 32 psi 이하(메인 50 이상) · 14.5 psi 이하(메인 50 이하)' }],
+    ['MGB 전체 압력(TOT P)', [3.55, 0.15, 4.48], ['oil', 'dt'], { k: [], cas: 'CAS MGB TOT P — 6 psi 이하(경고 · LAND AS SOON AS POSSIBLE)' }],
+    ['MGB 오일 온도(MGB TEMP)', [3.45, -0.38, 3.65], ['oil', 'dt'], { k: [], cas: 'CAS MGB TEMP — 128 °C 초과' }],
+    ['IGB 오일 온도', [-7.45, -0.24, 3.62], ['oil', 'dt'], { k: [], cas: 'CAS IGB TEMP — −15 °C 미만 · 110 °C 초과' }],
+    ['TGB 오일 온도', [-8.55, 0.34, 4.18], ['oil', 'dt', 'tr'], { k: [], cas: 'CAS TGB TEMP — −25 °C 미만 · 94 °C 초과' }],
+    ['APU 오일 압력 · 온도', [-0.5, 0.3, 4.2], ['oil'], { k: [], cas: 'APU 자동 정지 — 오일 30 psi 이하 · 163 °C 초과' }],
     // 로터 · 센서 · 연료 · HUMS · 기체
     ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
     ['블레이드 트래커', [4.65, 0.55, 3.55], ['mr'], { k: ['mr:mr|4|tk', 'mr:mr|4|lg', 'mr:mr|2|tk'] }],
@@ -179,7 +210,7 @@
     return _m3SensAll().map(([n, p, sys, o], i) => {
       const ms = worst(o.acc ? accOf[o.acc] || [] : (o.k || []).map(k => byKey[k]).filter(Boolean));
       const lv = ms.length ? ms[0].e.lv : '';
-      return { i, n, p, sys, acc: o.acc || 0, ms, lv, sysLv: sys.map(k => (bySys[k] ? bySys[k].lv : '')) };
+      return { i, n, p, sys, acc: o.acc || 0, cas: o.cas || '', ms, lv, sysLv: sys.map(k => (bySys[k] ? bySys[k].lv : '')) };
     });
   }
 
@@ -217,7 +248,8 @@
       if (f.kind === 'shell') {
         if (focus && on(f)) { fill = _shade(col, lit, f.part === 'body' ? 0.16 : 0.42); stroke = f.nm ? null : _shade(col, 1, 0.5); }
         else fill = f.c ? _rgbA(f.c, lit, focus ? 0.13 : 0.4) : `rgba(120,170,210,${0.05 + 0.05 * lit})`;
-      } else if (hi) { fill = _shade(col, lit * 0.95, f.kind === 'blade' ? 0.6 : 0.9); stroke = f.nm ? null : _shade(col, 1.25, 0.9); }
+      } else if (f.kind === 'pipe') { fill = hi ? _shade(col, lit * 1.1, 0.95) : 'rgba(150,130,90,.3)'; }
+      else if (hi) { fill = _shade(col, lit * 0.95, f.kind === 'blade' ? 0.6 : 0.9); stroke = f.nm ? null : _shade(col, 1.25, 0.9); }
       else if (f.c) fill = _rgbA(f.c, lit, focus ? 0.22 : 0.75);
       else { fill = `rgba(70,90,108,${0.18 * lit + 0.06})`; stroke = 'rgba(120,150,175,.22)'; }
       g.beginPath(); Q.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath();
@@ -257,7 +289,9 @@
     const fk = ctx + ':' + (sys || '');
     if (_m3.fk !== fk) {   // 계통이 바뀌면 그 센서들 가운데로 다가간다(엔진 · 센서처럼 작은 계통은 크게)
       _m3.fk = fk; const P = _m3.SE.filter(s => _m3.focus && ctx === 'hl' && s.sys.includes(sys)).map(s => s.p);
-      if (P.length) { const c = [0, 1, 2].map(j => _mtMean(P.map(p => p[j]))), ext = Math.max(1, ...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])));
+      // 가운데는 센서가 몰린 곳(축마다 가운데값) · 크기는 70% 센서가 들어오게(멀리 떨어진 몇 개는 ⤢ 로 본다)
+      if (P.length) { const c = [0, 1, 2].map(j => _mtMed(P.map(p => p[j]))), D = P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])).sort((a, b) => a - b),
+        ext = Math.max(1, D[Math.min(D.length - 1, Math.floor(D.length * 0.7))]);
         M3_C = c; _m3.zoom = clamp(4.5 / ext, 1, 2.6); } else { M3_C = M3_C0; _m3.zoom = 1; }
     }
     const cur = S.find(s => s.k === sys), list = _m3.SE.filter(s => (ctx !== 'ra' || s.acc) && (!_m3.focus || s.sys.some(k => _m3.focus.includes(k))))
@@ -274,7 +308,7 @@
   }
   function _infoHtml(s) {
     const sn = s.sys.map(k => (_m3.S.find(x => x.k === k) || {}).n).filter(Boolean).join(' · ');
-    return `<b>${s.acc ? `가속도계 ${s.acc} — ` : ''}${escHtml(s.n)}</b> <span class="mt-dim">${escHtml(sn)}</span><br>${s.ms.length ? s.ms.slice(0, 3).map(m => `${MX_LV[m.e.lv][0]} ${escHtml(m.n)} ${mxF(m.e.last)}${m.u || ''}${m.e.why ? ` · ${escHtml(m.e.why)}` : ''}`).join('<br>') : '<span class="mt-dim">이 센서로 판정한 지표가 없습니다(자료 없음)</span>'}`;
+    return `<b>${s.acc ? `가속도계 ${s.acc} — ` : ''}${escHtml(s.n)}</b> <span class="mt-dim">${escHtml(sn)}</span><br>${s.ms.length ? s.ms.slice(0, 3).map(m => `${MX_LV[m.e.lv][0]} ${escHtml(m.n)} ${mxF(m.e.last)}${m.u || ''}${m.e.why ? ` · ${escHtml(m.e.why)}` : ''}`).join('<br>') : '<span class="mt-dim">이 센서로 판정한 지표가 없습니다(HUMS 자료 없음)</span>'}${s.cas ? `<br><span class="mt-dim">${escHtml(s.cas)}</span>` : ''}`;
   }
   function mt3dDraw(ctx) {
     const cv = document.getElementById('mt-3d-' + ctx); if (!cv) return;
