@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:   # Actions 탭에서 손으로 다시 돌리기
 
 jobs:
   smoke:
