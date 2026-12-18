@@ -20,7 +20,8 @@
 - 비밀번호는 SHA-256 해시로만 둔다(js/00-gate.js) — 평문은 어디에도 적지 않는다.
 - **작업이 끝나면 PR 을 올리고 머지까지 한다 — 사용자가 맡겼다("항상 머지까지 다 해줘").** 이 세션에서 `npm test` · `npm run check` 가 통과하고
   PR 이 충돌 없이 머지될 수 있으면(`mergeable` true) `gh api -X PUT repos/thdenfl-source/KUH-1CG/pulls/<번호>/merge -f merge_method=merge -f sha=<head>` 로 머지한다.
-  GitHub Actions 가 결제 · 사용 한도 문제로 시작하지 못하면(비공개 저장소) 로컬 검사 결과로 판단하고 그 사실을 사용자에게 알린다.
+  GitHub Actions '검사'(스모크 · sw.js 목록)가 돌면 그것도 통과해야 머지한다 — 저장소가 공개면 돈다(2026-12-18 일시 공개 · `workflow_dispatch` 로 손으로도 돌린다).
+  비공개로 돌아가 결제 · 사용 한도 문제로 시작하지 못하면 로컬 검사 결과로 판단하고 그 사실을 사용자에게 알린다.
   머지 뒤 main 커밋의 'Workers Builds: kuh-1cg'(Cloudflare 배포 — kuh-1cg.mainternance.workers.dev)가 성공했는지 보고, 머지한 PR · 배포 결과를 알린다.
   shinesong 에도 같은 기능을 넣는 요청이면 그 저장소 CLAUDE.md 대로 PR · 머지까지 한다.
 - 사용자에게는 친절하고 따뜻한 말투로, 한국어로 답한다.
