@@ -51,6 +51,7 @@
   function _tint(hc, fn) { const n0 = _face.length; fn(); for (let i = n0; i < _face.length; i++) _face[i].hc = hc; }
   const M3_HYC = { 1: '#3fa9ff', 2: '#3fd18a', e: '#ffb020', b: '#c58cff' };   // 유압 1 · 2 · 비상 펌프 · 두 계통 함께(MRA · TRA)
   const M3_FUC = { 1: '#3fa9ff', 2: '#3fd18a', t: '#ffb020', x: '#c58cff' };   // 연료 1번 엔진 공급 · 2번 · 이송(XFER · F5 · AUX) · 교차공급(X-FEED)
+  const M3_ECC = { b: '#ff7a45', r: '#4fd3ff', a: '#3fd18a', o: '#c58cff' };   // 공조 블리드(뜨거운 공기) · 냉매 · 조화 공기 덕트 · 바깥 공기
   const M3_ELC = { ac: '#ffd23f', dc: '#4fd3ff', bt: '#ff8a3d', x: '#c58cff' };   // 전기 AC 115V · DC 28V · 배터리 · APU GEN · 지상 전원
   // 배관 — 꺾은 선을 가는 관으로(kind 'pipe')
   function _pipe(pts, part, sys, rr = 0.028) { for (let i = 0; i < pts.length - 1; i++) _cyl(pts[i], pts[i + 1], rr, part, sys, 5, 'pipe'); }
@@ -212,6 +213,36 @@
       _box([5.3, 0.98, 1.45], [0.22, 0.06, 0.16], 'gpu', ['el']);                                               // AC GPU 꽂는 곳(오른쪽 아래)
       _pipe([[5.3, 0.95, 1.45], [5.3, 0.88, 2.9], [5.05, 0.15, 3.12]], 'elw', ['el'], 0.02);                   // GPU → AC 연결선
     });
+    // 공조(ECS) — 시뮬레이터 흰수리(17-upper.js ECS · AIR FLOW · AIR SOUR · 36l-kuhsys5.js ⑦ 냉방 FLM 5.27 · 36k-kuhsys4.js 블리드)를 따른 덕트 · 배관 어림
+    //   난방 HEAT — AIR SOUR(ENG 블리드 · APU) → 공기 공급원 밸브 → ECS 혼합 · 송풍 장치 → 조종실 · 객실 덕트
+    //   냉방 A/C — 증기 압축: 압축기 → 앞 응축기 → 조종실 뒤 증발기 → 압축기 · VENT — 바깥 공기(AIR SEL EXT AIR) · CABIN AIR 는 실내 공기를 되돌린다
+    _tint(M3_ECC.b, () => {
+      [[1, -1], [2, 1]].forEach(([n, s]) => _pipe([[2.5, s * 1.18, 4.02], [2.1, s * 0.7, 3.62], [1.2, s * 0.25, 3.5], [1.0, 0, 3.5]], 'ecb' + n, ['ec', 'e' + n], 0.034));   // 엔진 블리드
+      _pipe([[-0.1, -0.15, 3.82], [0.4, -0.1, 3.5], [0.88, 0, 3.5]], 'ecba', ['ec'], 0.03);                    // APU 블리드
+      _box([1.0, 0, 3.5], [0.22, 0.24, 0.18], 'ecsov', ['ec']);                                                 // 공기 공급원 밸브(AIR SOUR)
+      _pipe([[1.12, 0, 3.47], [3.6, 0.12, 3.4], [5.4, 0.12, 3.12]], 'ecbd', ['ec'], 0.04);                      // → ECS 혼합 · 송풍 장치
+    });
+    _tint(M3_ECC.a, () => {
+      _box([5.6, 0, 3.05], [0.42, 0.38, 0.26], 'ecsu', ['ec']);                                                  // ECS 혼합 · 송풍 장치(ECS FAN)
+      [-1, 1].forEach(s => _pipe([[5.8, s * 0.12, 3.05], [6.4, s * 0.5, 2.95], [6.9, s * 0.55, 2.75]], 'ecd', ['ec'], 0.05));   // 조종실 덕트
+      _pipe([[5.4, -0.05, 3.25], [4.9, 0, 3.32], [0.6, 0, 3.32]], 'ecd', ['ec'], 0.055);                         // 객실 천장 덕트
+      [4.0, 3.0, 2.0, 1.0].forEach(x => [-1, 1].forEach(s => _box([x, s * 0.35, 3.3], [0.16, 0.12, 0.05], 'ecout', ['ec'])));   // 객실 송풍구
+      _pipe([[5.75, -0.4, 2.95], [5.6, -0.15, 3.0]], 'ecd', ['ec'], 0.045);                                     // 증발기 → 송풍 장치
+    });
+    _tint(M3_ECC.r, () => {
+      _box([7.75, 0.05, 1.3], [0.26, 0.22, 0.2], 'accomp', ['ec']);                                              // 냉방 압축기
+      _box([7.95, 0, 1.78], [0.22, 0.62, 0.3], 'accond', ['ec']);                                                // 앞 응축기
+      _box([5.78, -0.6, 2.85], [0.3, 0.38, 0.3], 'acevap', ['ec']);                                              // 조종실 뒤 증발기
+      _pipe([[7.75, 0.05, 1.4], [7.9, 0.05, 1.63]], 'acr', ['ec'], 0.022);                                       // 압축기 → 응축기(뜨거운 기체)
+      _pipe([[7.85, -0.2, 1.8], [7.0, -0.62, 1.95], [6.2, -0.72, 2.5], [5.92, -0.66, 2.8]], 'acr', ['ec'], 0.022);   // 응축기 → 증발기(액체 · 팽창 밸브)
+      _pipe([[5.7, -0.55, 2.7], [6.3, -0.48, 2.3], [7.2, -0.25, 1.6], [7.65, 0.0, 1.3]], 'acr', ['ec'], 0.026);   // 증발기 → 압축기(흡입)
+    });
+    _tint(M3_ECC.o, () => {
+      _box([5.75, 0.3, 3.38], [0.3, 0.18, 0.06], 'ecin', ['ec']);                                                // 바깥 공기 흡입구(AIR SEL EXT AIR)
+      _pipe([[5.75, 0.3, 3.34], [5.65, 0.12, 3.15]], 'eco', ['ec'], 0.04);
+      _box([4.4, -0.95, 2.6], [0.2, 0.06, 0.2], 'ecrt', ['ec']);                                                 // 실내 공기 되돌림(CABIN AIR)
+      _pipe([[4.4, -0.9, 2.68], [5.0, -0.6, 3.0], [5.45, -0.15, 3.05]], 'eco', ['ec'], 0.035);
+    });
     // 연료 셀(객실 바닥 아래) — 시뮬레이터 연료 계통(18-system.js 연료 화면 · FUEL_CAP)의 배치: 앞 FWD · 가운데 왼쪽 FT1 · 오른쪽 FT2(집합 탱크) · 뒤 AFT · 맨 뒤 F5
     Object.entries(M3_CELL).forEach(([k, [x0, x1, y0, y1, z0, z1]]) => _box([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x0 - x1, y1 - y0, z1 - z0], 'cell' + k, ['fu']));
     // 연료 배관 — 시뮬레이터 흰수리 연료 계통(18-system.js fuelLine · 이송 · Fuel 화면 · 19-lower.js FUEL 패널)을 따른 어림
@@ -296,6 +327,14 @@
     ['DC 버스(DCEMB · DC BTC)', [4.2, 0, 3.3], ['el'], { k: [], cas: 'DC 1 · 2 Primary · SEC · ESS · N-ESS · BATT BUS — TRU 하나면 DC BTC 가 닫힌다 · APU GEN 만이면 DC N-ESS 끊음' }],
     ['APU 발전기(APU GEN)', [0.05, 0.12, 4.05], ['el'], { k: [], cas: 'APU 가 다 돈 뒤(17초)에 · 주 발전기가 하나라도 붙어 있으면 버스에서 떨어져 대기 · APU GEN 만이면 AC · DC N-ESS 끊음' }],
     ['지상 전원(AC GPU)', [5.3, 1.05, 1.6], ['el'], { k: [], cas: 'CAS EXT PWR(알림) — 땅 위에서만 · 주 발전기가 붙으면 버스에서 떨어진다' }],
+    // 공조(ECS) — HUMS 자료에는 없는 계통(입체의 '❄ 공조 계통' 단추) · 자리와 시뮬레이터 · 교범(FLM 5.27 · 3.12.11) 한계만
+    ['냉방 압축기', [7.75, 0.05, 1.48], ['ec'], { k: [], cas: 'ECS A/C HI · A/C LOW — 증발기 출구 4 °C 아래면 멈추고 8 °C 에서 다시 · 냉매 2.0 bar 이하면 멈추고 2.5 bar 에서 다시 · 돌면 토크 +0.5 % · 연료 +5 lb/hr' }],
+    ['응축기(앞)', [7.95, 0.35, 1.95], ['ec'], { k: [], cas: '냉매의 열을 바깥 공기로 내보낸다(증기 압축 냉방 — FLM 5.27)' }],
+    ['증발기 · 냉방장치 주의등', [5.78, -0.6, 3.05], ['ec'], { k: [], cas: '냉방장치 주의등(증발기 앞) — 냉매 부족 · 압력 이상이면 압축기 정지 → ECS 모드 VENT 또는 OFF(FLM 3.12.11) · 1 · 2 GEN 주의면 ECS OFF' }],
+    ['ECS 혼합 · 송풍 장치(ECS FAN)', [5.6, 0, 3.25], ['ec'], { k: [], cas: 'ECS FAN — AC-ESS BUS 2 · 모드 A/C HI · A/C LOW · OFF · VENT · HEAT · HEAT TEMP LOW ~ HI · AIR FLOW: A/C CKPT · ALL · CABIN · HEAT/VENT CKPT · ALL' }],
+    ...[1, 2].map(n => [`${n}번 엔진 블리드 공기`, [2.3, (n === 1 ? -1 : 1) * 0.95, 3.85], ['ec', 'e' + n], { k: [`e${n}:tgtm`], cas: `AIR SOUR ENG — 엔진 블리드(난방 HEAT · 시동 공기) · 밸브 점검 TGT +3 °C(새는 밸브 +8 °C) · HIT · EPAC 점검은 AIR SOUR · ECS OFF` }]),
+    ['APU 블리드 · 공기 공급원 밸브(AIR SOUR)', [1.0, 0, 3.68], ['ec'], { k: [], cas: 'AIR SOUR ENG · OFF · APU — 엔진 블리드 또는 APU 공기 · EMER APU START → AIR SOURCE APU 로 엔진 재시동' }],
+    ['바깥 공기 흡입 · 되돌림(AIR SEL)', [5.75, 0.3, 3.5], ['ec'], { k: [], cas: 'AIR SEL EXT AIR — 바깥 공기(VENT) · CABIN AIR — 실내 공기를 되돌려 다시 냉방 · 난방' }],
     ['휠 브레이크(1번 계통)', [0.84, -1.62, 0.62], ['hy', 'af'], { k: [], cas: '1번 계통만 — 1 RSVR LOW 면 휠 브레이크 없음(주기 브레이크로 멈춘다)' }],
     // 로터 · 센서 · 연료 · HUMS · 기체
     ['NR 픽업(MGB)', [3.45, -0.3, 4.2], ['mr', 'sn'], { k: ['sn:sxn1', 'sn:sxn2', 'af:nrsd'] }],
@@ -320,11 +359,12 @@
   const M3_PART_ACC = { mgb: [1, 2, 3, 4, 5, 6, 7, 8], cooler: [9], igb: [16], tgb: [17], tgbc: [17], nac1: [18], nac2: [19], mrb: [20, 21, 22], hub: [20, 21, 22], trb: [23, 24], trh: [23, 24], h1: [10], h2: [11], h3: [12], h4: [13], h5: [14], h6: [15], eng1: [18], eng2: [19] };
 
   // HUMS 카드가 없는 계통(입체에서만 본다) — 키: [아이콘, 이름]
-  const M3_XSYS = { hy: ['💧', '유압'], el: ['⚡', '전기'] };
+  const M3_XSYS = { hy: ['💧', '유압'], el: ['⚡', '전기'], ec: ['❄', '공조'] };
   // 배관 · 배선을 제 색으로 칠하는 계통 — 색 풀이 [[색, 글] …](연료는 HUMS 카드가 있는 계통 — 셀은 판정 색 · 배관만 제 색)
   const M3_LEG = {
     hy: [[M3_HYC[1], '1번'], [M3_HYC[2], '2번'], [M3_HYC.e, '비상 펌프'], [M3_HYC.b, '두 계통 함께(MRA · TRA)']],
     el: [[M3_ELC.ac, 'AC 115 V(발전기 · AC 버스)'], [M3_ELC.dc, 'DC 28 V(TRU · DC 버스)'], [M3_ELC.bt, '배터리'], [M3_ELC.x, 'APU GEN · 지상 전원']],
+    ec: [[M3_ECC.b, '블리드 공기(난방 · AIR SOUR)'], [M3_ECC.r, '냉매(압축기 · 응축기 · 증발기)'], [M3_ECC.a, '조화 공기 덕트 · 송풍구'], [M3_ECC.o, '바깥 공기 · 되돌림(AIR SEL)']],
     fu: [[M3_FUC[1], '1번 엔진 공급(BP1 · MFSOV 1)'], [M3_FUC[2], '2번 엔진 공급(BP2 · MFSOV 2)'], [M3_FUC.x, '교차공급(X-FEED)'], [M3_FUC.t, '이송(XFER · F5 · AUX)']],
   };
 
@@ -428,7 +468,7 @@
     const hov = _m3.SE[_m3.hov];
     const vb = Object.keys(M3_VIEW).map(k => `<button type="button" class="mt-btn" data-mt="${ctx}:v3:${k}">${{ iso: '입체', side: '옆', top: '위', front: '앞', rear: '뒤' }[k]}</button>`).join('') +
       `<button type="button" class="mt-btn" data-mt="${ctx}:v3:z+">＋</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:all" title="기체 전체가 보이게">⤢</button><button type="button" class="mt-btn" data-mt="${ctx}:v3:z-">－</button>`;
-    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — ${k === 'el' ? '배선' : '배관'} · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
+    const xb = ctx === 'hl' ? Object.entries(M3_XSYS).map(([k, [ic, n]]) => `<button type="button" class="mt-btn${sys === k ? ' on' : ''}" data-mt="hl:v3:sys-${k}" title="HUMS 자료에는 없는 계통 — ${k === 'el' ? '배선' : k === 'ec' ? '덕트 · 배관' : '배관'} · 장비 · 센서 자리">${ic} ${n} 계통</button>`).join('') : '';
     const title = ctx === 'ra' ? '🚁 입체 — 진동 센서(가속도계) 자리' : `🚁 입체 기체 — ${cur ? `${cur.ic} ${escHtml(cur.n)} 부위 · 센서` : '모든 계통(카드를 고르면 그 계통만 밝힘)'}`;
     return `<div class="mt-card wide"><h3>${title}</h3><div class="m3-wrap"><canvas id="mt-3d-${ctx}" aria-label="입체 기체 — 계통 부위 · 센서 자리"></canvas>
       <div class="m3-side"><div class="m3-v">${vb}</div>${xb ? `<div class="m3-v">${xb}</div>` : ''}${M3_LEG[sys] ? `<div class="mt-note">${M3_LEG[sys].map(([c, t]) => `<span style="color:${c}">━</span> ${t}`).join(' · ')}</div>` : ''}
